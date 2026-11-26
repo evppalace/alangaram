@@ -1353,6 +1353,7 @@ function listenNow(){
   bind('feedback', v=>feedbacks=v);
   bind('escalations', v=>escs=v);
   db.ref(P+'attendance').limitToLast(70).on('value', x=>{ attendance = x.val()||{}; __attLoaded = true; renderAll(); });
+  db.ref(P+'faces').on('value', x=>{ faces = x.val()||{}; }, ()=>{});
   db.ref(P+'sessions').limitToLast(600).on('value', s=>{ sessions = s.val()||{}; _ld.s=1; renderAll(); });
   db.ref(P+'ledger').limitToLast(30000).on('value', s=>{ ledger = s.val()||{}; _ld.l=1; renderAll(); });
 }
@@ -4462,7 +4463,7 @@ function attSignIn(){
     if (strict && loc && loc.acc>100){ attBusy=false; alert('GPS signal is weak (±'+loc.acc+' m). Step outside or near a window and try again.'); return; }
     if (outside && (settings.attBlock || strict)){ attBusy=false; alert('You are '+Math.round(near.d)+' m from '+near.name+'. Sign in is allowed only within '+near.r+' m of the counter.'); return; }
     const rec = attRec(d,me.id), first = !rec || !attSegs(rec).length, now = Date.now();
-    const up = { uid:me.id, name:me.name, role:me.role, siteId:me.siteId||'all' };
+    const up = { uid:me.id, name:me.name, role:me.role, siteId:me.siteId||'all', earlyMin:null };
     const st0 = attStartFor(me); if (first && st0 && !attOff(d)){ const late = Math.round((now - new Date(d+'T'+st0+':00').getTime())/60000) - (settings.attGrace!=null?settings.attGrace:15); if (late>0) up.lateMin = late; }
     const seg = { i:now, il:loc||null, out_of_zone:outside||null };
     db.ref(P+'attendance/'+d+'/'+me.id).update(up).then(()=>db.ref(P+'attendance/'+d+'/'+me.id+'/segs').push(seg)).then(()=>{
@@ -4545,7 +4546,7 @@ function attPrompt(){
 }
 
 /* ---- attendance page ---- */
-const attFlags = (rec,d)=>{ const f=[]; if (rec && attSegs(rec).length && attOff(d)) f.push('<span class="badge" style="background:#E6EEFF;color:#2a4a9a">Holiday work</span>'); if (rec&&rec.lateMin) f.push(`<span class="badge" style="background:#FFF1D6;color:#8a5a00">Late ${rec.lateMin}m</span>`); if (rec&&rec.earlyMin) f.push(`<span class="badge" style="background:#FFE9D6;color:#9a4a00">Left early ${rec.earlyMin}m</span>`); if (attSegs(rec).some(s=>s.out_of_zone)) f.push('<span class="badge" style="background:#FDE3DF;color:#a3261b">Outside zone</span>'); if (attSegs(rec).some(s=>s.auto)) f.push('<span class="badge">No sign-out</span>'); if (rec&&rec.edited) f.push('<span class="badge">Edited</span>'); return f.join(' '); };
+const attFlags = (rec,d)=>{ const f=[]; if (rec && attSegs(rec).length && attOff(d)) f.push('<span class="badge" style="background:#E6EEFF;color:#2a4a9a">Holiday work</span>'); if (rec&&rec.lateMin) f.push(`<span class="badge" style="background:#FFF1D6;color:#8a5a00">Late ${rec.lateMin}m</span>`); if (attSegs(rec).some(s=>s.via==='face')) f.push('<span class="badge" style="background:#E3F4EA;color:#1b7a4b">Face ✓</span>'); else if (attSegs(rec).some(s=>s.via==='manual')) f.push('<span class="badge">By supervisor</span>'); if (rec&&rec.earlyMin) f.push(`<span class="badge" style="background:#FFE9D6;color:#9a4a00">Left early ${rec.earlyMin}m</span>`); if (attSegs(rec).some(s=>s.out_of_zone)) f.push('<span class="badge" style="background:#FDE3DF;color:#a3261b">Outside zone</span>'); if (attSegs(rec).some(s=>s.auto)) f.push('<span class="badge">No sign-out</span>'); if (rec&&rec.edited) f.push('<span class="badge">Edited</span>'); return f.join(' '); };
 function renderAttend(){
   const el = $('p-attend'); if (!el) return;
   if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) { skippedRender = true; return; }
@@ -4554,7 +4555,9 @@ function renderAttend(){
   const chips = mgr ? `<div class="chips">${[['me','My attendance'],['team','Team'],['month','Month']].map(([k,l])=>`<div class="chip ${attTab===k?'active':''}" data-at="${k}">${l}</div>`).join('')}</div>` : '';
   let body = '';
   if (attTab==='me') body = attMeHtml(); else if (attTab==='team') body = attTeamHtml(); else body = attMonthHtml();
-  el.innerHTML = `<h2>🕒 Attendance</h2>${chips}${body}`;
+  el.innerHTML = `<h2>🕒 Attendance</h2>${faceRoleOk()?'<button class="btn" id="face_open" style="width:100%;margin-bottom:8px">📷 Staff attendance — face / counter</button>':''}${chips}${body}`;
+  const fo = $('face_open'); if (fo) fo.onclick = faceOpen;
+  el.querySelectorAll('[data-attphoto]').forEach(b=>b.onclick=()=>attPhotosView(b.dataset.attphoto, attDate));
   el.querySelectorAll('[data-at]').forEach(c=>c.onclick=()=>{ attTab = c.dataset.at; renderAttend(); });
   const dd = $('at_date'); if (dd) dd.onchange = ()=>{ if (dd.value){ attDate = dd.value; renderAttend(); } };
   const mm = $('at_month'); if (mm) mm.onchange = ()=>{ if (mm.value){ attMonth = mm.value; renderAttend(); } };
@@ -4586,7 +4589,7 @@ function attTeamHtml(){
       return `<div class="card"><div class="row"><div class="grow"><b>${esc(x.u.name||x.u.username)}</b><div class="sub">${esc((ROLES[x.u.role]||{}).label||x.u.role)}${x.u.siteId&&x.u.siteId!=='all'&&sites[x.u.siteId]?' · '+esc(sites[x.u.siteId].name):''}</div></div><b style="color:${c}">${l}</b></div>
       ${x.rec&&attSegs(x.rec).length?`<div class="sub" style="margin-top:4px">${attSegs(x.rec).map(s=>attT(s.i)+'–'+(s.o?attT(s.o):'…')).join(' · ')} · <b>${attHrs(attMins(x.rec,d))}</b> ${attFlags(x.rec,d)}</div>`:''}
       ${x.kind==='in'&&last?`<div class="sub">📡 <a href="${attMap(last)}" target="_blank">Live location</a> · ping ${ping<1?'just now':ping+' min ago'}${ping>10?' ⚠ no recent signal':''}</div>`:''}
-      <div class="two" style="margin-top:8px">${x.rec&&attSegs(x.rec).length?`<button class="btn sec" data-attrack="${x.uid}" style="padding:8px">🗺️ Route</button>`:'<span></span>'}${me.role==='admin'?`<button class="btn sec" data-atedit="${x.uid}" style="padding:8px">✏️ Correct</button>`:'<span></span>'}</div></div>`; }).join('') || '<div class="empty">No staff logins yet.</div>'}`;
+      ${x.rec&&attSegs(x.rec).some(s=>s.via)?`<button class="btn sec" data-attphoto="${x.uid}" style="padding:8px;margin-top:8px;width:100%">📷 Punch photos</button>`:''}<div class="two" style="margin-top:8px">${x.rec&&attSegs(x.rec).length?`<button class="btn sec" data-attrack="${x.uid}" style="padding:8px">🗺️ Route</button>`:'<span></span>'}${me.role==='admin'?`<button class="btn sec" data-atedit="${x.uid}" style="padding:8px">✏️ Correct</button>`:'<span></span>'}</div></div>`; }).join('') || '<div class="empty">No staff logins yet.</div>'}`;
 }
 function attMonthData(){
   const ym = attMonth, days = Object.keys(attendance).filter(k=>k.startsWith(ym)).sort();
@@ -4633,6 +4636,163 @@ function attTrackView(uid, d){
     openSheet(`<h3>🗺️ Route — ${esc(u.name||'')}</h3><div class="sub" style="margin-bottom:8px">${d} · ${pts.length} location points</div>${svg}
       <div style="max-height:200px;overflow:auto;margin-top:8px">${pts.slice().reverse().map(p=>`<div class="row" style="margin:3px 0"><div class="grow sub" style="margin:0">${attT(p.ts)}${p.bg?' · background':''}</div><a href="${attMap(p)}" target="_blank">map ›</a></div>`).join('')||'<div class="empty">No location points recorded.</div>'}</div>
       <button class="btn sec save" data-att="later">Close</button>`);
+  });
+}
+/* ============ FACE ATTENDANCE (supervisor-assisted) ============ */
+let faces = {}, faceP = null, faceStream = null, faceTimer = null, faceK = null;
+const FACE_BASE = 'facemodels';
+const faceRoleOk = () => me && ['admin','opsmanager','prodmanager','supervisor'].includes(me.role);
+function faceLoad(){
+  if (faceP) return faceP;
+  faceP = new Promise((res,rej)=>{
+    const go = ()=>{ const fa = window.faceapi; Promise.all([fa.nets.tinyFaceDetector.loadFromUri(FACE_BASE), fa.nets.faceLandmark68TinyNet.loadFromUri(FACE_BASE), fa.nets.faceRecognitionNet.loadFromUri(FACE_BASE)]).then(()=>res(),rej); };
+    if (window.faceapi) return go();
+    const sc = document.createElement('script'); sc.src = FACE_BASE+'/face-api.js'; sc.onload = go; sc.onerror = ()=>rej(new Error('load')); document.head.appendChild(sc);
+  }).catch(e=>{ faceP = null; throw e; });
+  return faceP;
+}
+function faceCamStart(v){
+  return navigator.mediaDevices.getUserMedia({ video:{ facingMode:'user', width:{ideal:640}, height:{ideal:480} }, audio:false }).then(s=>{ faceStream = s; v.srcObject = s; v.setAttribute('playsinline',''); v.muted = true; return v.play(); });
+}
+function faceCamStop(){ clearInterval(faceTimer); faceTimer = null; if (faceStream){ faceStream.getTracks().forEach(t=>t.stop()); faceStream = null; } }
+const faceDetect = v => faceapi.detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize:320, scoreThreshold:0.5 })).withFaceLandmarks(true).withFaceDescriptor();
+function faceSnap(v){ const w = 160, h = Math.round(w*(v.videoHeight||480)/(v.videoWidth||640)), c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(v,0,0,w,h); return c.toDataURL('image/jpeg',0.6); }
+function faceMatch(desc, pool){
+  let best = null, second = 9;
+  pool.forEach(uid=>{ const f = faces[uid]; if (!f || !f.d) return; const dist = Math.min(...Object.values(f.d).map(a=>faceapi.euclideanDistance(desc, Object.values(a))));
+    if (!best || dist<best.dist){ if (best) second = best.dist; best = { uid, dist }; } else if (dist<second) second = dist; });
+  if (!best || best.dist>0.5) return null;
+  return Object.assign(best, { amb: second-best.dist < 0.04 });
+}
+const faceStaff = () => attStaff().filter(([uid,u])=>uid!==me.id && u.role!=='admin' && (me.role!=='supervisor' || !me.siteId || me.siteId==='all' || u.siteId===me.siteId));
+function faceClose(){ faceCamStop(); if (faceK){ clearInterval(faceK.lt); if (faceK.el) faceK.el.remove(); } faceK = null; }
+function faceOpen(){
+  if (!faceRoleOk()) return; faceClose();
+  const el = document.createElement('div'); el.id = 'faceKiosk'; el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#f6faf8;overflow:auto;padding:12px;-webkit-overflow-scrolling:touch';
+  document.body.appendChild(el); faceK = { el, tab:'scan', loc:null, cand:null, streak:0, last:null, busy:false, msg:'' };
+  faceK.lt = setInterval(()=>attGetPos(p=>{ if (faceK) { faceK.loc = p; faceLocShow(); } }), 20000); attGetPos(p=>{ if (faceK){ faceK.loc = p; faceLocShow(); } });
+  faceRender();
+}
+function faceLocShow(){
+  const e = $('fk_loc'); if (!e || !faceK) return; const l = faceK.loc;
+  if (!l){ e.innerHTML = '⚠ Location off — switch on GPS'; e.style.color = '#a3261b'; return; }
+  const near = attNearest(l, null);
+  if (!near){ e.innerHTML = '⚠ No counter location marked yet (Masters → Attendance)'; e.style.color = '#a3261b'; return; }
+  const ok = near.d <= near.r; e.innerHTML = (ok ? '📍 At ' : '⚠ ')+esc(near.name)+' · '+Math.round(near.d)+' m'+(ok?'':' away — go to the counter'); e.style.color = ok ? '#1b7a4b' : '#a3261b';
+}
+function faceRender(){
+  if (!faceK) return; const k = faceK; faceCamStop();
+  const head = `<div class="row" style="gap:8px;margin-bottom:8px"><h2 style="margin:0" class="grow">📷 Staff attendance</h2><button class="btn sec" id="fk_x" style="padding:8px 14px">Close</button></div>
+    <div id="fk_loc" class="sub" style="font-weight:700;margin-bottom:8px">Checking location…</div>
+    <div class="chips"><div class="chip ${k.tab==='scan'?'active':''}" data-ft="scan">Scan face</div><div class="chip ${k.tab==='staff'?'active':''}" data-ft="staff">Staff &amp; enrol</div></div>`;
+  k.el.innerHTML = head + '<div id="fk_body"></div>';
+  k.el.querySelectorAll('[data-ft]').forEach(c=>c.onclick=()=>{ k.tab = c.dataset.ft; k.cand = null; faceRender(); });
+  $('fk_x').onclick = faceClose; faceLocShow();
+  if (k.tab==='scan') faceScanUi(); else faceStaffUi();
+}
+function faceVideoBox(){ return `<div style="position:relative;border-radius:14px;overflow:hidden;background:#000;max-width:420px;margin:8px auto"><video id="fk_v" style="width:100%;display:block;transform:scaleX(-1)" playsinline muted></video></div>`; }
+function faceCamErr(e){ const b = $('fk_body'); if (b) b.innerHTML += `<div class="notice warn" style="margin-top:8px"><span>📷</span><div class="grow"><b>Camera not available</b><div class="sub">Allow Camera for this app (phone Settings → Apps → OneByte → Permissions), then reopen. You can still use "Choose name" below.</div></div></div>`; }
+function faceScanUi(){
+  const k = faceK, b = $('fk_body'), pool = faceStaff().map(([id])=>id).filter(id=>faces[id]&&faces[id].d);
+  b.innerHTML = `${faceVideoBox()}<div id="fk_msg" style="text-align:center;font-size:17px;font-weight:700;margin:6px 0">Loading face recognition…</div><div id="fk_cand"></div>
+    <button class="btn sec" id="fk_pick" style="width:100%;margin-top:10px">👆 Face not recognised? Choose name</button>
+    ${pool.length?'':'<div class="sub" style="margin-top:8px;text-align:center">No faces enrolled yet — open "Staff &amp; enrol" and enrol each person once.</div>'}`;
+  $('fk_pick').onclick = faceChoose;
+  const v = $('fk_v'), msg = t=>{ const m = $('fk_msg'); if (m) m.textContent = t; };
+  faceLoad().then(()=>faceCamStart(v)).then(()=>{
+    if (faceK!==k || k.tab!=='scan') return; msg('Ask the staff to look at the camera');
+    faceTimer = setInterval(()=>{
+      if (k.busy || k.cand || faceK!==k) return; k.busy = true;
+      faceDetect(v).then(det=>{
+        if (!det){ k.streak = 0; k.last = null; msg('Ask the staff to look at the camera'); return; }
+        const m = faceMatch(det.descriptor, pool);
+        if (!m){ k.streak = 0; k.last = null; msg('Not recognised — move closer / more light, or choose name'); return; }
+        if (m.amb){ k.streak = 0; msg('Not sure — hold still, or choose name'); return; }
+        if (k.last===m.uid) k.streak++; else { k.last = m.uid; k.streak = 1; }
+        msg('Recognising…'); if (k.streak>=3){ k.cand = { uid:m.uid, conf:m.dist, via:'face', snap:faceSnap(v) }; faceCandUi(); }
+      }).catch(()=>{}).then(()=>{ k.busy = false; });
+    }, 700);
+  }).catch(e=>{ if (e && e.name && /NotAllowed|NotFound|Overconstrained|NotReadable/.test(e.name)) faceCamErr(e); else { msg('Could not load face recognition. Check internet once, then retry.'); } });
+}
+function faceCandUi(){
+  const k = faceK, c = k.cand, host = $('fk_cand'); if (!host || !c) return; const u = users[c.uid] || {}, d = todayKey(), rec = attRec(d,c.uid), open = attOpen(rec);
+  const sh = u.shift && attShifts()[u.shift];
+  host.innerHTML = `<div class="card" style="text-align:center;border-color:${open?'#e8b4ac':'#9fd3b8'}">
+    <img src="${c.snap}" style="width:110px;height:110px;object-fit:cover;border-radius:50%;border:3px solid #1b7a4b;transform:scaleX(-1)">
+    <div style="font-size:22px;font-weight:800;margin-top:6px">${esc(u.name||u.username||'')}</div>
+    <div class="sub">${open?'🟢 Signed in since '+attT(open.i):(attSegs(rec).length?'Signed out · today '+attHrs(attMins(rec,d)):'⚪ Not signed in yet')}${sh?' · '+esc(sh.n||'')+' '+sh.s+'–'+sh.e:''}${c.via==='manual'?' · chosen by supervisor':''}</div>
+    <button class="btn ${open?'danger':''}" id="fk_go" style="width:100%;margin-top:10px;font-size:19px;padding:14px">${open?'Sign OUT':'Sign IN'}</button>
+    <button class="btn sec" id="fk_no" style="width:100%;margin-top:6px">Not this person</button><div id="fk_err" class="sub" style="color:#a3261b;margin-top:6px"></div></div>`;
+  $('fk_no').onclick = ()=>{ k.cand = null; k.streak = 0; k.last = null; host.innerHTML = ''; };
+  $('fk_go').onclick = ()=>{ const g = $('fk_go'); g.disabled = true; g.textContent = 'Saving…';
+    attPunchFor(c.uid, c.via, c.snap, c.conf).then(r=>{
+      if (r.err){ g.disabled = false; g.textContent = open?'Sign OUT':'Sign IN'; $('fk_err').textContent = r.err; return; }
+      host.innerHTML = `<div class="card" style="text-align:center;background:#EEF8F2"><div style="font-size:42px">✅</div><div style="font-size:20px;font-weight:800">${esc(u.name||'')} — signed ${r.dir==='in'?'IN':'OUT'} ${attT(r.now)}</div>${r.late?'<div class="sub" style="color:#8a5a00">Late '+r.late+' min</div>':''}${r.early?'<div class="sub" style="color:#9a4a00">Left early '+r.early+' min</div>':''}</div>`;
+      try{ navigator.vibrate && navigator.vibrate(120); }catch(e){}
+      setTimeout(()=>{ if (faceK===k && k.cand===c){ k.cand = null; k.streak = 0; k.last = null; if ($('fk_cand')) $('fk_cand').innerHTML = ''; } }, 3500);
+    }); };
+}
+function faceChoose(){
+  const k = faceK, v = $('fk_v'), snap = (v && v.videoWidth) ? faceSnap(v) : null;
+  const rows = faceStaff().map(([id,u])=>{ const rec = attRec(todayKey(),id), open = attOpen(rec); return `<div class="card" data-pick="${id}" style="display:flex;gap:10px;align-items:center;cursor:pointer;${open?'background:#EEF8F2':''}">${faces[id]&&faces[id].thumb?`<img src="${faces[id].thumb}" style="width:44px;height:44px;border-radius:50%;object-fit:cover">`:avatarHtml(u,id,44)}<div class="grow"><b>${esc(u.name||u.username)}</b><div class="sub">${open?'🟢 In since '+attT(open.i):'⚪ Not in'}</div></div></div>`; }).join('') || '<div class="empty">No staff found for this counter.</div>';
+  const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;z-index:10000;background:#f6faf8;overflow:auto;padding:12px'; o.innerHTML = `<div class="row" style="margin-bottom:8px"><h2 class="grow" style="margin:0">Choose name</h2><button class="btn sec" id="fp_x" style="padding:8px 14px">Back</button></div>${rows}`;
+  document.body.appendChild(o); $('fp_x').onclick = ()=>o.remove();
+  o.querySelectorAll('[data-pick]').forEach(c=>c.onclick=()=>{ o.remove(); k.cand = { uid:c.dataset.pick, conf:null, via:'manual', snap }; faceCandUi(); });
+}
+function attPunchFor(uid, via, snap, conf){
+  const u = users[uid]; if (!u) return Promise.resolve({ err:'Staff not found.' });
+  return new Promise(res=>attGetPos(loc=>{
+    if (!loc) return res({ err:'Switch on Location (GPS) on this phone.' });
+    const d = todayKey(), rec = attRec(d,uid), open = attOpen(rec), strict = attStrict(u), near = attNearest(loc,u), outside = !!(near && near.d>near.r);
+    if (strict && !near) return res({ err:'Counter location is not marked yet (Masters → Attendance).' });
+    if (outside && (strict || settings.attBlock)) return res({ err:'This phone is '+Math.round(near.d)+' m from '+near.name+'. Do this at the counter (within '+near.r+' m).' });
+    const now = Date.now(), base = P+'attendance/'+d+'/'+uid, meta = { by:me.id, via };
+    let p, late = 0, early = 0;
+    if (open){
+      const sh = u.shift && attShifts()[u.shift]; if (sh && sh.e && !attOff(d)) early = Math.max(0, Math.round((new Date(d+'T'+sh.e+':00').getTime()-now)/60000));
+      p = db.ref(base).update({ earlyMin:early||null }).then(()=>db.ref(base+'/segs/'+open.id).update({ o:now, ol:loc, oby:me.id, ovia:via, out_of_zone:outside||null }));
+    } else {
+      const up = { uid, name:u.name, role:u.role, siteId:u.siteId||'all', earlyMin:null }, first = !rec || !attSegs(rec).length, st0 = attStartFor(u);
+      if (first && st0 && !attOff(d)){ late = Math.round((now - new Date(d+'T'+st0+':00').getTime())/60000) - (settings.attGrace!=null?settings.attGrace:15); if (late>0) up.lateMin = late; else late = 0; }
+      p = db.ref(base).update(up).then(()=>db.ref(base+'/segs').push(Object.assign({ i:now, il:loc, out_of_zone:outside||null }, meta)));
+    }
+    p.then(()=>{ if (snap) db.ref(P+'attendphotos/'+d+'/'+uid).push({ ts:now, k:open?'out':'in', img:snap, by:me.id, via, c:conf!=null?+(+conf).toFixed(3):null }); res({ ok:true, dir:open?'out':'in', now, late, early }); }).catch(()=>res({ err:'Could not save. Check the internet and try again.' }));
+  }));
+}
+/* ---- Staff list + enrolment ---- */
+function faceStaffUi(){
+  const b = $('fk_body'); const rows = faceStaff().map(([id,u])=>{ const f = faces[id]; return `<div class="card"><div class="row" style="gap:10px">${f&&f.thumb?`<img src="${f.thumb}" style="width:44px;height:44px;border-radius:50%;object-fit:cover">`:avatarHtml(u,id,44)}<div class="grow"><b>${esc(u.name||u.username)}</b><div class="sub">${esc((ROLES[u.role]||{}).label||u.role)}${u.siteId&&sites[u.siteId]?' · '+esc(sites[u.siteId].name):''}</div><div class="sub" style="color:${f&&f.d?'#1b7a4b':'#8a5a00'}">${f&&f.d?'✅ Face enrolled '+new Date(f.ts||0).toLocaleDateString(LOC(),{day:'numeric',month:'short'}):'⚪ Not enrolled'}</div></div><button class="btn sec" data-enrol="${id}" style="padding:8px 12px">${f&&f.d?'Re-enrol':'Enrol'}</button>${f&&f.d?`<button class="btn danger" data-fdel="${id}" style="padding:8px 10px">✕</button>`:''}</div></div>`; }).join('') || '<div class="empty">No staff to show.</div>';
+  b.innerHTML = `<div class="sub" style="margin:6px 0">Enrol each person once (about 20 seconds). After that, a quick look at the camera signs them in or out.</div>${rows}`;
+  b.querySelectorAll('[data-enrol]').forEach(x=>x.onclick=()=>faceEnrol(x.dataset.enrol));
+  b.querySelectorAll('[data-fdel]').forEach(x=>x.onclick=()=>{ if (confirm('Remove this person\'s face data?')) db.ref(P+'faces/'+x.dataset.fdel).remove().then(()=>toast('Face data removed')); });
+}
+function faceEnrol(uid){
+  const k = faceK, u = users[uid]||{}, b = $('fk_body'), STEPS = ['Look straight at the camera','Turn face slightly to the left','Turn face slightly to the right','Look straight and smile','Look straight again'], got = [];
+  faceCamStop();
+  b.innerHTML = `<h2>Enrol — ${esc(u.name||'')}</h2><label class="row" style="gap:8px;align-items:flex-start"><input type="checkbox" id="fe_c" style="width:auto;margin-top:3px"><span class="sub" style="margin:0">This person has agreed that their face may be used for attendance only.</span></label>${faceVideoBox()}
+    <div id="fe_m" style="text-align:center;font-size:17px;font-weight:700;margin:6px 0">Loading…</div><button class="btn" id="fe_cap" style="width:100%" disabled>Capture 1 of 5</button><button class="btn sec" id="fe_x" style="width:100%;margin-top:6px">Cancel</button>`;
+  $('fe_x').onclick = ()=>{ if (faceK===k){ k.tab = 'staff'; faceRender(); } };
+  const v = $('fe_v') || $('fk_v'), cap = $('fe_cap'), m = $('fe_m'); let thumb = null, busy = false;
+  const say = () => { m.textContent = got.length<5 ? STEPS[got.length] : 'Saving…'; cap.textContent = 'Capture '+Math.min(got.length+1,5)+' of 5'; };
+  faceLoad().then(()=>faceCamStart(v)).then(()=>{ cap.disabled = false; say(); }).catch(e=>{ m.textContent = 'Camera / recognition could not start. Allow Camera and try again.'; });
+  cap.onclick = ()=>{
+    if (!$('fe_c').checked){ alert('Tick the consent box first.'); return; } if (busy) return; busy = true; cap.disabled = true;
+    faceDetect(v).then(det=>{
+      if (!det || det.detection.score<0.6){ toast('Face not clear — look at the camera with good light'); return; }
+      if (!got.length){ thumb = faceSnap(v);
+        const other = faceStaff().map(([id])=>id).filter(id=>id!==uid&&faces[id]&&faces[id].d); const mm = faceMatch(det.descriptor, other);
+        if (mm && !confirm('This face looks like '+((users[mm.uid]||{}).name||'another staff')+' who is already enrolled. Continue anyway?')) return; }
+      got.push(Array.from(det.descriptor).map(x=>+x.toFixed(4))); say();
+      if (got.length>=5){ db.ref(P+'faces/'+uid).set({ d:got, thumb, ts:Date.now(), by:me.name, consent:true }).then(()=>{ toast('✅ Face enrolled'); if (faceK===k){ k.tab = 'staff'; faceRender(); } }); }
+    }).catch(()=>toast('Could not read the face, try again')).then(()=>{ busy = false; if (got.length<5) cap.disabled = false; });
+  };
+}
+/* punch photos (manager) */
+function attPhotosView(uid, d){
+  const u = users[uid]||{};
+  db.ref(P+'attendphotos/'+d+'/'+uid).once('value').then(s=>{
+    const it = Object.values(s.val()||{}).sort((a,b)=>a.ts-b.ts);
+    openSheet(`<h3>📷 Punch photos — ${esc(u.name||'')}</h3><div class="sub" style="margin-bottom:8px">${d}</div>${it.map(p=>`<div class="row" style="gap:10px;margin:6px 0"><img src="${p.img}" style="width:64px;height:64px;border-radius:10px;object-fit:cover;transform:scaleX(-1)"><div class="grow"><b>${p.k==='in'?'Signed in':'Signed out'} ${attT(p.ts)}</b><div class="sub">${p.via==='face'?'Face match'+(p.c!=null?' ('+Math.round((1-p.c)*100)+'%)':''):'Chosen by supervisor'} · by ${esc((users[p.by]||{}).name||'')}</div></div></div>`).join('')||'<div class="empty">No photos.</div>'}<button class="btn sec save" data-att="later">Close</button>`);
   });
 }
 /* Reports → Attendance */

@@ -23,7 +23,7 @@ jobs:
             echo "No google-services.json - building without Firebase push (in-app and local alerts only)"
           fi
           mkdir -p www
-          cp ../onebyte-production.html www/index.html
+          cp ../onebyte-production.html www/index.html && cp -r ../facemodels www/facemodels
           npx cap add android
       - name: Permissions, icon, background tracking
         working-directory: production-android

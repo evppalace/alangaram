@@ -15,7 +15,7 @@ jobs:
         run: |
           npm install
           npm install @capacitor/ios@^8.0.0 @capacitor/push-notifications@^8.0.0
-          mkdir -p www && cp ../onebyte-production.html www/index.html
+          mkdir -p www && cp ../onebyte-production.html www/index.html && cp -r ../facemodels www/facemodels
           npx cap add ios
           npx cap sync ios
       - name: Info.plist permissions, background modes, icon, version
