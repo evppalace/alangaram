@@ -2681,6 +2681,7 @@ function userForm(id){
     <label>Password (min 4 characters)</label><div style="display:flex;gap:6px"><input id="u_pass" value="${esc(u.password||u.pin||'')}"><button type="button" id="u_gen" style="white-space:nowrap">Generate</button></div>
     <label>Role</label><select id="u_role">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}" ${u.role===k?'selected':''}>${r.label} — ${r.desc}</option>`).join('')}</select>
     <div id="u_repWrap"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="u_rep" ${u.perms&&u.perms.reports?'checked':''} style="width:auto"> Can view &amp; share reports</label><div class="sub">Admin always has access.</div></div>
+    <div id="u_shiftWrap"><label>Shift (for late check)</label><select id="u_shift"><option value="">— none —</option>${Object.entries(attShifts()).map(([k,x])=>`<option value="${k}" ${u.shift===k?'selected':''}>${esc(x.n||k)} · ${x.s}–${x.e}</option>`).join('')}</select></div>
     <div id="u_aggWrap"><label>Aggregator (sees only its companies)</label><select id="u_agg"><option value="">— all —</option>${Object.entries(aggs).map(([k,a])=>`<option value="${k}" ${u.aggId===k?'selected':''}>${esc(a.name)}</option>`).join('')}</select></div>
     <div id="u_siteWrap"><label>Company <span style="font-weight:500">(Aggregator: optional — limit to one company)</span></label><select id="u_site"><option value="">Select…</option>${Object.entries(sites).map(([k,s])=>`<option value="${k}" ${u.siteId===k?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>`, 'u_save');
   const sync = ()=>{ $('u_aggWrap').style.display = $('u_role').value==='aggregator' ? 'block' : 'none'; $('u_repWrap').style.display = $('u_role').value==='admin' ? 'none' : 'block'; $('u_siteWrap').style.display = (ROLES[$('u_role').value].site||ROLES[$('u_role').value].siteOpt) ? 'block' : 'none'; };
@@ -2697,7 +2698,7 @@ function userForm(id){
     if (ROLES[role].site && !siteId){ alert('Pick a counter for this role.'); return; }
     if (Object.entries(users).some(([k,x])=>(x.username||'').toLowerCase()===username && k!==id)){ alert('That username is already used.'); return; }
     const ref = id ? db.ref(P+'users/'+id) : db.ref(P+'users').push();
-    ref.set({ photo: (uPhoto!==undefined ? uPhoto : (id&&users[id]&&users[id].photo)) || null, name, username, password, role, siteId, aggId: role==='aggregator' ? ($('u_agg').value||null) : null, perms:{ reports: role==='admin' || $('u_rep').checked } }).then(()=>{
+    ref.set({ photo: (uPhoto!==undefined ? uPhoto : (id&&users[id]&&users[id].photo)) || null, name, username, password, role, siteId, aggId: role==='aggregator' ? ($('u_agg').value||null) : null, shift:$('u_shift').value||null, perms:{ reports: role==='admin' || $('u_rep').checked } }).then(()=>{
       toast('Saved'); $('uf').innerHTML='';
       if (me.id==='setup' && role==='admin') toast('Admin created — setup login is now disabled');
     });
@@ -4439,6 +4440,9 @@ function attKind(rec, d){
   return m>=full*60 ? 'present' : m>=half*60 ? 'half' : 'short';
 }
 function attDist(a,b){ const R=6371000, rad=x=>x*Math.PI/180, dLa=rad(b.lat-a.lat), dLo=rad(b.lng-a.lng); const h=Math.sin(dLa/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+const ATT_SHIFTS_DEF = { A:{ n:'Shift A', s:'07:00', e:'17:00' }, B:{ n:'Shift B', s:'12:30', e:'22:30' } };
+const attShifts = () => Object.assign({}, ATT_SHIFTS_DEF, settings.attShifts||{});
+const attStartFor = u => { const sh = u && u.shift && attShifts()[u.shift]; return sh ? sh.s : (settings.attStart||''); };
 function attStrict(u){ return !!u && u.role==='counter'; }
 function attNearest(loc,u){ let L = Object.values(settings.attLocs||{}).filter(x=>x.lat!==''&&x.lng!==''&&isFinite(x.lat)&&isFinite(x.lng)); if (u && u.siteId && u.siteId!=='all'){ const m = L.filter(x=>x.siteId===u.siteId); if (m.length) L = m; } if (!L.length || !loc) return null; let best=null; L.forEach(x=>{ const d=attDist(loc,x); if (!best||d<best.d) best={d,name:x.name,r:x.r||100}; }); return best; }
 function attGetPos(cb){
@@ -4459,7 +4463,7 @@ function attSignIn(){
     if (outside && (settings.attBlock || strict)){ attBusy=false; alert('You are '+Math.round(near.d)+' m from '+near.name+'. Sign in is allowed only within '+near.r+' m of the counter.'); return; }
     const rec = attRec(d,me.id), first = !rec || !attSegs(rec).length, now = Date.now();
     const up = { uid:me.id, name:me.name, role:me.role, siteId:me.siteId||'all' };
-    if (first && settings.attStart && !attOff(d)){ const late = Math.round((now - new Date(d+'T'+settings.attStart+':00').getTime())/60000) - (settings.attGrace!=null?settings.attGrace:15); if (late>0) up.lateMin = late; }
+    const st0 = attStartFor(me); if (first && st0 && !attOff(d)){ const late = Math.round((now - new Date(d+'T'+st0+':00').getTime())/60000) - (settings.attGrace!=null?settings.attGrace:15); if (late>0) up.lateMin = late; }
     const seg = { i:now, il:loc||null, out_of_zone:outside||null };
     db.ref(P+'attendance/'+d+'/'+me.id).update(up).then(()=>db.ref(P+'attendance/'+d+'/'+me.id+'/segs').push(seg)).then(()=>{
       attBusy=false; closeSheet(); toast('✅ Signed in '+attT(now)+(up.lateMin?' · late '+up.lateMin+' min':'')+(outside?' · outside work location':'')); startAttTracking();
@@ -4643,6 +4647,7 @@ function mAttSet(){
   const hols = attHolDraft || Object.entries(st.attHolidays||{}).map(([d,x])=>({d,name:x.name||''})).sort((a,b)=>a.d.localeCompare(b.d)); attHolDraft = hols;
   $('mBody').innerHTML = formShell('Attendance settings', `
     <div class="two"><div><label>Shift starts at</label><input type="time" id="as_start" value="${esc(st.attStart||'')}"></div><div><label>Grace (minutes)</label><input type="number" id="as_grace" value="${st.attGrace!=null?st.attGrace:15}"></div></div>
+    <h2 style="margin-top:10px">Shifts</h2>${Object.entries(attShifts()).map(([k,x])=>`<div class="row" style="gap:6px;margin-top:6px"><b style="width:70px">${esc(x.n||k)}</b><input type="time" class="ash_s" data-k="${k}" value="${x.s}"><input type="time" class="ash_e" data-k="${k}" value="${x.e}"></div>`).join('')}<div class="sub">Pick each person's shift in their user profile. Late = signing in after their shift start + grace.</div>
     <div class="sub">Signing in after start time + grace is marked Late. Leave blank to turn the late check off.</div>
     <div class="two"><div><label>Full day (hours)</label><input type="number" step="any" id="as_full" value="${st.attFull||8}"></div><div><label>Half day (hours)</label><input type="number" step="any" id="as_half" value="${st.attHalf||4}"></div></div>
     <label class="row" style="gap:10px;margin-top:10px"><input type="checkbox" id="as_gps" ${st.attGps!==false?'checked':''} style="width:auto"><span class="grow">Location (GPS) is required to sign in</span></label>
@@ -4667,7 +4672,8 @@ function mAttSet(){
   document.querySelectorAll('.al_rm').forEach(b=>b.onclick=()=>{ grab(); attLocDraft.splice(+b.dataset.n,1); mAttSet(); });
   document.querySelectorAll('.al_me').forEach(b=>b.onclick=()=>{ grab(); const n=+b.dataset.n; attGetPos(p=>{ if(!p){ alert('Could not get your location. Allow Location for this app.'); return; } attLocDraft[n].lat=p.lat; attLocDraft[n].lng=p.lng; mAttSet(); toast('Location marked (±'+(p.acc||'?')+' m)'); }); });
   $('as_save').onclick = ()=>{ grab(); grabH(); const L = {}; const H = {}; for (const h of attHolDraft){ if (!h.d && !h.name) continue; if (!h.d){ alert('Each public holiday needs a date.'); return; } H[h.d] = { name:(h.name||'Public holiday').trim() }; } const offSet = {}; document.querySelectorAll('.as_off').forEach(c=>{ if (c.checked) offSet['d'+c.dataset.d] = true; }); if (!Object.keys(offSet).length) offSet.none = true; for (const l of attLocDraft){ if (!l.name && l.lat==='' && l.lng==='') continue; const la=num(l.lat), lo=num(l.lng); if (!l.name || !isFinite(la) || !isFinite(lo)){ alert('Each work location needs a name, latitude and longitude.'); return; } L[slug(l.name)||('loc'+Object.keys(L).length)] = { name:l.name.trim(), lat:la, lng:lo, r:num(l.r)>0?num(l.r):100, siteId:l.siteId||null }; }
-    db.ref(P+'settings').update({ attStart:$('as_start').value||null, attGrace:num($('as_grace').value)>=0?num($('as_grace').value):15, attFull:num($('as_full').value)||8, attHalf:num($('as_half').value)||4, attGps:$('as_gps').checked, attBlock:$('as_blk').checked, attLocs:Object.keys(L).length?L:null, attHolidays:Object.keys(H).length?H:null, attOffSet:offSet }).then(()=>{ attLocDraft=null; attHolDraft=null; toast('Attendance settings saved'); }); };
+    const shf = {}; document.querySelectorAll('.ash_s').forEach(i=>{ const k=i.dataset.k, e=document.querySelector('.ash_e[data-k="'+k+'"]'); shf[k] = { n:(attShifts()[k]||{}).n||k, s:i.value||ATT_SHIFTS_DEF[k].s, e:(e&&e.value)||ATT_SHIFTS_DEF[k].e }; });
+    db.ref(P+'settings').update({ attShifts:shf, attStart:$('as_start').value||null, attGrace:num($('as_grace').value)>=0?num($('as_grace').value):15, attFull:num($('as_full').value)||8, attHalf:num($('as_half').value)||4, attGps:$('as_gps').checked, attBlock:$('as_blk').checked, attLocs:Object.keys(L).length?L:null, attHolidays:Object.keys(H).length?H:null, attOffSet:offSet }).then(()=>{ attLocDraft=null; attHolDraft=null; toast('Attendance settings saved'); }); };
 }
 
 /* ============ CHAT (internal messenger) ============ */
