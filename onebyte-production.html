@@ -4439,7 +4439,8 @@ function attKind(rec, d){
   return m>=full*60 ? 'present' : m>=half*60 ? 'half' : 'short';
 }
 function attDist(a,b){ const R=6371000, rad=x=>x*Math.PI/180, dLa=rad(b.lat-a.lat), dLo=rad(b.lng-a.lng); const h=Math.sin(dLa/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
-function attNearest(loc){ const L = Object.values(settings.attLocs||{}).filter(x=>isFinite(x.lat)&&isFinite(x.lng)); if (!L.length || !loc) return null; let best=null; L.forEach(x=>{ const d=attDist(loc,x); if (!best||d<best.d) best={d,name:x.name,r:x.r||150}; }); return best; }
+function attStrict(u){ return !!u && u.role==='counter'; }
+function attNearest(loc,u){ let L = Object.values(settings.attLocs||{}).filter(x=>x.lat!==''&&x.lng!==''&&isFinite(x.lat)&&isFinite(x.lng)); if (u && u.siteId && u.siteId!=='all'){ const m = L.filter(x=>x.siteId===u.siteId); if (m.length) L = m; } if (!L.length || !loc) return null; let best=null; L.forEach(x=>{ const d=attDist(loc,x); if (!best||d<best.d) best={d,name:x.name,r:x.r||100}; }); return best; }
 function attGetPos(cb){
   if (!navigator.geolocation) return cb(null);
   navigator.geolocation.getCurrentPosition(p=>cb({lat:+p.coords.latitude.toFixed(6), lng:+p.coords.longitude.toFixed(6), acc:Math.round(p.coords.accuracy||0)}), ()=>cb(null), {enableHighAccuracy:true, timeout:9000, maximumAge:20000});
@@ -4452,8 +4453,10 @@ function attSignIn(){
   toast('Getting your location…');
   attGetPos(loc=>{
     if (!loc && settings.attGps!==false){ attBusy=false; alert('Switch on Location (GPS) and allow it for this app, then try again. Attendance needs your location.'); return; }
-    const near = attNearest(loc), outside = !!(near && near.d>near.r);
-    if (outside && settings.attBlock){ attBusy=false; alert('You are '+Math.round(near.d)+' m from '+near.name+'. Sign in is allowed only at the work location.'); return; }
+    const strict = attStrict(me), near = attNearest(loc,me), outside = !!(near && near.d>near.r);
+    if (strict && !near){ attBusy=false; alert('Your counter location is not marked yet. Ask the manager to mark it under Masters → Attendance.'); return; }
+    if (strict && loc && loc.acc>100){ attBusy=false; alert('GPS signal is weak (±'+loc.acc+' m). Step outside or near a window and try again.'); return; }
+    if (outside && (settings.attBlock || strict)){ attBusy=false; alert('You are '+Math.round(near.d)+' m from '+near.name+'. Sign in is allowed only within '+near.r+' m of the counter.'); return; }
     const rec = attRec(d,me.id), first = !rec || !attSegs(rec).length, now = Date.now();
     const up = { uid:me.id, name:me.name, role:me.role, siteId:me.siteId||'all' };
     if (first && settings.attStart && !attOff(d)){ const late = Math.round((now - new Date(d+'T'+settings.attStart+':00').getTime())/60000) - (settings.attGrace!=null?settings.attGrace:15); if (late>0) up.lateMin = late; }
@@ -4465,10 +4468,11 @@ function attSignIn(){
 }
 function attSignOut(){
   if (!me || attBusy) return; const d = todayKey(), rec = attRec(d,me.id), s = attOpen(rec); if (!s) return;
-  if (!confirm('Sign out now? Location tracking will stop.')) return; attBusy = true;
+  if (!confirm('Sign out now?')) return; attBusy = true;
   attGetPos(loc=>{
-    const now = Date.now();
-    db.ref(P+'attendance/'+d+'/'+me.id+'/segs/'+s.id).update({ o:now, ol:loc||null }).then(()=>{
+    const now = Date.now(), strict = attStrict(me), near = attNearest(loc,me), outside = !!(near && near.d>near.r);
+    if (strict && (!loc || (near && outside))){ attBusy=false; alert(!loc?'Switch on Location (GPS) to sign out.':'You are '+Math.round(near.d)+' m from '+near.name+'. Sign out only at the same counter location (within '+near.r+' m).'); return; }
+    db.ref(P+'attendance/'+d+'/'+me.id+'/segs/'+s.id).update({ o:now, ol:loc||null, out_of_zone:outside||null }).then(()=>{
       attBusy=false; stopAttTracking(); toast('Signed out · today '+attHrs(attMins(attRec(d,me.id),d)));
     }).catch(()=>{ attBusy=false; alert('Could not sign out. Check the internet and try again.'); });
   });
@@ -4651,18 +4655,18 @@ function mAttSet(){
     <div class="sub">"Fixed-date" adds Jan 1, Jan 15 (Pongal), Jan 26, Apr 14, May 1, Aug 15, Oct 2 and Dec 25 for the next 2 years. Festival dates that move every year (Deepavali, Ramzan, Bakrid and others) must be added by hand.</div>
     <h2 style="margin-top:14px">Work locations</h2>
     ${locs.map((l,n)=>`<div class="card"><input class="al_n" data-n="${n}" placeholder="Name e.g. Central kitchen" value="${esc(l.name||'')}"><div class="two" style="margin-top:6px"><input class="al_a" data-n="${n}" placeholder="Latitude" value="${l.lat!=null?l.lat:''}"><input class="al_o" data-n="${n}" placeholder="Longitude" value="${l.lng!=null?l.lng:''}"></div>
-      <div class="two" style="margin-top:6px"><input class="al_r" data-n="${n}" type="number" placeholder="Radius (m)" value="${l.r||150}"><button class="btn sec al_me" data-n="${n}" style="padding:9px">📍 Use my location</button></div><button class="btn danger al_rm" data-n="${n}" style="margin-top:6px;padding:8px">Remove</button></div>`).join('')||'<div class="sub">No work location added. Sign-ins are accepted from anywhere.</div>'}
+      <div class="two" style="margin-top:6px"><input class="al_r" data-n="${n}" type="number" placeholder="Radius (m)" value="${l.r||150}"><button class="btn sec al_me" data-n="${n}" style="padding:9px">📍 Mark this location</button></div><select class="al_s" data-n="${n}" style="margin-top:6px"><option value="">All counters / sites</option>${Object.entries(sites).map(([id,x])=>`<option value="${id}" ${l.siteId===id?'selected':''}>Only: ${esc(x.name)}</option>`).join('')}</select><button class="btn danger al_rm" data-n="${n}" style="margin-top:6px;padding:8px">Remove</button></div>`).join('')||'<div class="sub">No work location added. Sign-ins are accepted from anywhere.</div>'}
     <button class="btn sec save" id="al_add">+ Add work location</button>`, 'as_save');
-  const grab = ()=>{ document.querySelectorAll('.al_n').forEach(i=>attLocDraft[+i.dataset.n].name=i.value); document.querySelectorAll('.al_a').forEach(i=>attLocDraft[+i.dataset.n].lat=i.value); document.querySelectorAll('.al_o').forEach(i=>attLocDraft[+i.dataset.n].lng=i.value); document.querySelectorAll('.al_r').forEach(i=>attLocDraft[+i.dataset.n].r=i.value); };
+  const grab = ()=>{ document.querySelectorAll('.al_n').forEach(i=>attLocDraft[+i.dataset.n].name=i.value); document.querySelectorAll('.al_s').forEach(i=>attLocDraft[+i.dataset.n].siteId=i.value); document.querySelectorAll('.al_a').forEach(i=>attLocDraft[+i.dataset.n].lat=i.value); document.querySelectorAll('.al_o').forEach(i=>attLocDraft[+i.dataset.n].lng=i.value); document.querySelectorAll('.al_r').forEach(i=>attLocDraft[+i.dataset.n].r=i.value); };
   const grabH = ()=>{ document.querySelectorAll('.ah_d').forEach(i=>attHolDraft[+i.dataset.n].d=i.value); document.querySelectorAll('.ah_n').forEach(i=>attHolDraft[+i.dataset.n].name=i.value); };
   document.querySelectorAll('.as_off').forEach(c=>c.onchange=()=>c.parentNode.classList.toggle('active',c.checked));
   $('ah_add').onclick = ()=>{ grab(); grabH(); attHolDraft.push({d:'',name:''}); mAttSet(); };
   document.querySelectorAll('.ah_rm').forEach(b=>b.onclick=()=>{ grab(); grabH(); attHolDraft.splice(+b.dataset.n,1); mAttSet(); });
   $('ah_fix').onclick = ()=>{ grab(); grabH(); const y0 = new Date().getFullYear(); [y0,y0+1].forEach(y=>[['01-01','New Year'],['01-15','Pongal'],['01-26','Republic Day'],['04-14','Tamil New Year'],['05-01','May Day'],['08-15','Independence Day'],['10-02','Gandhi Jayanti'],['12-25','Christmas']].forEach(([md,n])=>{ const d=y+'-'+md; if (!attHolDraft.some(h=>h.d===d)) attHolDraft.push({d,name:n}); })); attHolDraft.sort((a,b)=>a.d.localeCompare(b.d)); mAttSet(); toast('Fixed-date holidays added — tap Save'); };
-  $('al_add').onclick = ()=>{ grab(); attLocDraft.push({name:'',lat:'',lng:'',r:150}); mAttSet(); };
+  $('al_add').onclick = ()=>{ grab(); attLocDraft.push({name:'',lat:'',lng:'',r:100,siteId:''}); mAttSet(); };
   document.querySelectorAll('.al_rm').forEach(b=>b.onclick=()=>{ grab(); attLocDraft.splice(+b.dataset.n,1); mAttSet(); });
-  document.querySelectorAll('.al_me').forEach(b=>b.onclick=()=>{ grab(); const n=+b.dataset.n; attGetPos(p=>{ if(!p){ alert('Could not get your location. Allow Location for this app.'); return; } attLocDraft[n].lat=p.lat; attLocDraft[n].lng=p.lng; mAttSet(); toast('Location captured'); }); });
-  $('as_save').onclick = ()=>{ grab(); grabH(); const L = {}; const H = {}; for (const h of attHolDraft){ if (!h.d && !h.name) continue; if (!h.d){ alert('Each public holiday needs a date.'); return; } H[h.d] = { name:(h.name||'Public holiday').trim() }; } const offSet = {}; document.querySelectorAll('.as_off').forEach(c=>{ if (c.checked) offSet['d'+c.dataset.d] = true; }); if (!Object.keys(offSet).length) offSet.none = true; for (const l of attLocDraft){ if (!l.name && l.lat==='' && l.lng==='') continue; const la=num(l.lat), lo=num(l.lng); if (!l.name || !isFinite(la) || !isFinite(lo)){ alert('Each work location needs a name, latitude and longitude.'); return; } L[slug(l.name)||('loc'+Object.keys(L).length)] = { name:l.name.trim(), lat:la, lng:lo, r:num(l.r)>0?num(l.r):150 }; }
+  document.querySelectorAll('.al_me').forEach(b=>b.onclick=()=>{ grab(); const n=+b.dataset.n; attGetPos(p=>{ if(!p){ alert('Could not get your location. Allow Location for this app.'); return; } attLocDraft[n].lat=p.lat; attLocDraft[n].lng=p.lng; mAttSet(); toast('Location marked (±'+(p.acc||'?')+' m)'); }); });
+  $('as_save').onclick = ()=>{ grab(); grabH(); const L = {}; const H = {}; for (const h of attHolDraft){ if (!h.d && !h.name) continue; if (!h.d){ alert('Each public holiday needs a date.'); return; } H[h.d] = { name:(h.name||'Public holiday').trim() }; } const offSet = {}; document.querySelectorAll('.as_off').forEach(c=>{ if (c.checked) offSet['d'+c.dataset.d] = true; }); if (!Object.keys(offSet).length) offSet.none = true; for (const l of attLocDraft){ if (!l.name && l.lat==='' && l.lng==='') continue; const la=num(l.lat), lo=num(l.lng); if (!l.name || !isFinite(la) || !isFinite(lo)){ alert('Each work location needs a name, latitude and longitude.'); return; } L[slug(l.name)||('loc'+Object.keys(L).length)] = { name:l.name.trim(), lat:la, lng:lo, r:num(l.r)>0?num(l.r):100, siteId:l.siteId||null }; }
     db.ref(P+'settings').update({ attStart:$('as_start').value||null, attGrace:num($('as_grace').value)>=0?num($('as_grace').value):15, attFull:num($('as_full').value)||8, attHalf:num($('as_half').value)||4, attGps:$('as_gps').checked, attBlock:$('as_blk').checked, attLocs:Object.keys(L).length?L:null, attHolidays:Object.keys(H).length?H:null, attOffSet:offSet }).then(()=>{ attLocDraft=null; attHolDraft=null; toast('Attendance settings saved'); }); };
 }
 
