@@ -4476,7 +4476,10 @@ function attSignOut(){
   attGetPos(loc=>{
     const now = Date.now(), strict = attStrict(me), near = attNearest(loc,me), outside = !!(near && near.d>near.r);
     if (strict && (!loc || (near && outside))){ attBusy=false; alert(!loc?'Switch on Location (GPS) to sign out.':'You are '+Math.round(near.d)+' m from '+near.name+'. Sign out only at the same counter location (within '+near.r+' m).'); return; }
-    db.ref(P+'attendance/'+d+'/'+me.id+'/segs/'+s.id).update({ o:now, ol:loc||null, out_of_zone:outside||null }).then(()=>{
+    const sh = me.shift && attShifts()[me.shift]; let early = 0;
+    if (sh && sh.e && !attOff(d)){ early = Math.round((new Date(d+'T'+sh.e+':00').getTime() - now)/60000); if (early<=0) early = 0; }
+    db.ref(P+'attendance/'+d+'/'+me.id).update({ earlyMin: early||null })
+      .then(()=>db.ref(P+'attendance/'+d+'/'+me.id+'/segs/'+s.id).update({ o:now, ol:loc||null, out_of_zone:outside||null })).then(()=>{
       attBusy=false; stopAttTracking(); toast('Signed out · today '+attHrs(attMins(attRec(d,me.id),d)));
     }).catch(()=>{ attBusy=false; alert('Could not sign out. Check the internet and try again.'); });
   });
@@ -4542,7 +4545,7 @@ function attPrompt(){
 }
 
 /* ---- attendance page ---- */
-const attFlags = (rec,d)=>{ const f=[]; if (rec && attSegs(rec).length && attOff(d)) f.push('<span class="badge" style="background:#E6EEFF;color:#2a4a9a">Holiday work</span>'); if (rec&&rec.lateMin) f.push(`<span class="badge" style="background:#FFF1D6;color:#8a5a00">Late ${rec.lateMin}m</span>`); if (attSegs(rec).some(s=>s.out_of_zone)) f.push('<span class="badge" style="background:#FDE3DF;color:#a3261b">Outside zone</span>'); if (attSegs(rec).some(s=>s.auto)) f.push('<span class="badge">No sign-out</span>'); if (rec&&rec.edited) f.push('<span class="badge">Edited</span>'); return f.join(' '); };
+const attFlags = (rec,d)=>{ const f=[]; if (rec && attSegs(rec).length && attOff(d)) f.push('<span class="badge" style="background:#E6EEFF;color:#2a4a9a">Holiday work</span>'); if (rec&&rec.lateMin) f.push(`<span class="badge" style="background:#FFF1D6;color:#8a5a00">Late ${rec.lateMin}m</span>`); if (rec&&rec.earlyMin) f.push(`<span class="badge" style="background:#FFE9D6;color:#9a4a00">Left early ${rec.earlyMin}m</span>`); if (attSegs(rec).some(s=>s.out_of_zone)) f.push('<span class="badge" style="background:#FDE3DF;color:#a3261b">Outside zone</span>'); if (attSegs(rec).some(s=>s.auto)) f.push('<span class="badge">No sign-out</span>'); if (rec&&rec.edited) f.push('<span class="badge">Edited</span>'); return f.join(' '); };
 function renderAttend(){
   const el = $('p-attend'); if (!el) return;
   if (el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) { skippedRender = true; return; }
@@ -4635,9 +4638,9 @@ function attTrackView(uid, d){
 /* Reports → Attendance */
 function attSections(R){
   const days = Object.keys(attendance).filter(k=>k>=R.from && k<=R.to).sort();
-  const sum = attStaff().map(([uid,u])=>{ let p=0,half=0,l=0,mins=0,hol=0; days.forEach(k=>{ const r=attRec(k,uid); if(!r||!attSegs(r).length) return; const kd=attKind(r,k); if (attOff(k)){ hol++; mins+=attMins(r,k); return; } if(kd==='present'||kd==='in') p++; if(kd==='half') half++; if(r.lateMin) l++; mins+=attMins(r,k); }); return [u.name||u.username,(ROLES[u.role]||{}).label||u.role,String(p),String(half),String(l),String(hol),attHrs(mins)]; });
-  const log = []; days.forEach(k=>attStaff().forEach(([uid,u])=>{ const r=attRec(k,uid); if(!r||!attSegs(r).length) return; const s=attSegs(r); log.push([k,u.name||u.username,(ROLES[u.role]||{}).label||u.role,attT(s[0].i),s[s.length-1].o?attT(s[s.length-1].o):'—',attHrs(attMins(r,k)),r.lateMin?r.lateMin+' min':'',(attOff(k)?'Holiday work':'')+(attSegs(r).some(x=>x.out_of_zone)?' Outside zone':'')]); }));
-  return [sectionTable('Attendance summary',['Name','Role','Full days','Half days','Late days','Holiday work','Hours'],sum,sum.length?'':'No staff logins.'), sectionTable('Daily attendance log',['Date','Name','Role','In','Out','Hours','Late','Note'],log,log.length?'':'No attendance recorded in this period.')];
+  const sum = attStaff().map(([uid,u])=>{ let p=0,half=0,l=0,mins=0,hol=0,ea=0; days.forEach(k=>{ const r=attRec(k,uid); if(!r||!attSegs(r).length) return; const kd=attKind(r,k); if (attOff(k)){ hol++; mins+=attMins(r,k); return; } if(kd==='present'||kd==='in') p++; if(kd==='half') half++; if(r.lateMin) l++; if(r.earlyMin) ea++; mins+=attMins(r,k); }); return [u.name||u.username,(ROLES[u.role]||{}).label||u.role,String(p),String(half),String(l),String(ea),String(hol),attHrs(mins)]; });
+  const log = []; days.forEach(k=>attStaff().forEach(([uid,u])=>{ const r=attRec(k,uid); if(!r||!attSegs(r).length) return; const s=attSegs(r); log.push([k,u.name||u.username,(ROLES[u.role]||{}).label||u.role,attT(s[0].i),s[s.length-1].o?attT(s[s.length-1].o):'—',attHrs(attMins(r,k)),r.lateMin?r.lateMin+' min':'',r.earlyMin?r.earlyMin+' min':'',(attOff(k)?'Holiday work':'')+(attSegs(r).some(x=>x.out_of_zone)?' Outside zone':'')]); }));
+  return [sectionTable('Attendance summary',['Name','Role','Full days','Half days','Late days','Left-early days','Holiday work','Hours'],sum,sum.length?'':'No staff logins.'), sectionTable('Daily attendance log',['Date','Name','Role','In','Out','Hours','Late','Left early','Note'],log,log.length?'':'No attendance recorded in this period.')];
 }
 /* Masters → Attendance settings */
 let attLocDraft = null, attHolDraft = null;
