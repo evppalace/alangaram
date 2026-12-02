@@ -16,7 +16,7 @@ const STAFF = ['admin', 'prodmanager', 'opsmanager', 'supervisor'];
 async function tokensFor(pred) {
   const snap = await admin.database().ref('prod_push').once('value');
   const out = [];
-  snap.forEach(u => u.forEach(t => { const v = t.val(); if (v && v.token && pred(v)) out.push({ token: v.token, path: `prod_push/${u.key}/${t.key}` }); }));
+  snap.forEach(u => u.forEach(t => { const v = t.val(); if (v && v.token && pred(v, u.key)) out.push({ token: v.token, path: `prod_push/${u.key}/${t.key}` }); }));
   return out;
 }
 async function send(targets, title, body, ref, extra) {
@@ -261,4 +261,35 @@ exports.onCplanWrite = onValueWritten(opt('/prod_cplan/{date}'), async ev => {
   const a = ev.data.before.val() || {}, b = ev.data.after.val(); if (!b || !b.pub || b.pub === a.pub) return;
   const meals = Object.keys(b.meals || {}), n = meals.reduce((s, m) => s + Object.values(b.meals[m].cooks || {}).reduce((x, c) => x + Object.values(c.items || {}).length, 0), 0);
   await send(await tokensFor(v => ['admin', 'opsmanager', 'prodmanager', 'kitchen', 'cook', 'store'].includes(v.role) || v.role === 'supervisor'), `🍳 Cooking plan ${ev.params.date}${a.pub ? ' (updated)' : ''}`, `${meals.join(' + ')} · ${n} dishes · by ${b.by || 'office'}`, '', { type: 'cplan', loud: '1' });
+});
+
+/* ---- Attendance: sign-in / sign-out alerts to admin & heads (and the site supervisor) ---- */
+const HEADS = ['admin', 'opsmanager', 'prodmanager'];
+const tm12 = ts => new Date(ts + 330 * 60000).toISOString().slice(11, 16).replace(/^(\d\d):(\d\d)$/, (m, h, mi) => { h = +h; return ((h % 12) || 12) + ':' + mi + ' ' + (h >= 12 ? 'PM' : 'AM'); });
+exports.onAttendanceSeg = onValueWritten(opt('/prod_attendance/{date}/{uid}/segs/{seg}'), async ev => {
+  const a = ev.data.before.val(), b = ev.data.after.val(); if (!b || b.edited || b.auto) return;
+  const isIn = !a && b.i, isOut = a && !a.o && b.o; if (!isIn && !isOut) return;
+  const db = admin.database(), { date, uid } = ev.params;
+  const rec = (await db.ref('prod_attendance/' + date + '/' + uid).once('value')).val() || {};
+  const name = rec.name || 'Staff', role = rec.role || '', site = rec.siteId && rec.siteId !== 'all' ? await siteName(rec.siteId) : '';
+  let by = ''; const actor = isIn ? b.by : b.oby; if (actor && actor !== uid) { const n = (await db.ref('prod_users/' + actor + '/name').once('value')).val(); if (n) by = ` · marked by ${n}`; }
+  let title, body;
+  if (isIn) { title = `✅ ${name} signed in ${tm12(b.i)}`; body = [site, role, rec.lateMin ? `LATE ${rec.lateMin} min` : 'on time', b.out_of_zone ? 'OUTSIDE work location' : ''].filter(Boolean).join(' · ') + by; }
+  else { const mins = Math.round((b.o - b.i) / 60000); title = `🚪 ${name} signed out ${tm12(b.o)}`; body = [site, `${Math.floor(mins / 60)}h ${mins % 60}m on duty`, rec.earlyMin ? `LEFT EARLY ${rec.earlyMin} min` : '', b.out_of_zone ? 'OUTSIDE work location' : ''].filter(Boolean).join(' · ') + by; }
+  await send(await tokensFor((v, k) => k !== uid && (HEADS.includes(v.role) || (v.role === 'supervisor' && rec.siteId && (v.siteId === rec.siteId || v.siteId === 'all')))), title, body, '', { type: 'attendance', tab: 'attend' });
+});
+/* Not signed in 30 minutes after shift start -> admin & heads (runs inside reminderTick's 5-minute schedule) */
+exports.absentCheck = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Asia/Kolkata', region: REGION }, async () => {
+  const db = admin.database(), today = istDate(), ist = new Date(Date.now() + 330 * 60000), nowMin = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const [cfg, users, att, sent] = await Promise.all(['prod_settings', 'prod_users', 'prod_attendance/' + today, 'prod_settings/absentSent/' + today].map(p => db.ref(p).once('value').then(x => x.val() || {})));
+  const wd = ist.getUTCDay(), offSet = cfg.attOffSet, offDays = offSet ? Object.keys(offSet).filter(k => /^d\d$/.test(k)).map(k => +k[1]) : [0];
+  if ((cfg.attHolidays || {})[today] || offDays.includes(wd)) return;
+  const shifts = Object.assign({ A: { n: 'Shift A', s: '07:00', e: '17:00' }, B: { n: 'Shift B', s: '12:30', e: '22:30' } }, cfg.attShifts || {});
+  for (const [k, sh] of Object.entries(shifts)) {
+    if (sent[k]) continue; const [h, m] = sh.s.split(':').map(Number), at = h * 60 + m + 30;
+    if (nowMin < at || nowMin > at + 14) continue;
+    await db.ref('prod_settings/absentSent/' + today + '/' + k).set(Date.now());
+    const miss = Object.entries(users).filter(([id, u]) => u && u.shift === k && !Object.values((att[id] || {}).segs || {}).some(g => g.i)).map(([, u]) => u.name);
+    if (miss.length) await send(await tokensFor(v => HEADS.includes(v.role)), `⚠ ${miss.length} not signed in — ${sh.n || k} (${sh.s})`, miss.slice(0, 8).join(', ') + (miss.length > 8 ? ' +' + (miss.length - 8) : ''), '', { type: 'attendance', tab: 'attend', loud: '1' });
+  }
 });
