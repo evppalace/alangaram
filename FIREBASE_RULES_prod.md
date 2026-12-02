@@ -30,6 +30,7 @@ Step 2 - Add this block to the rules (it now includes the aggregator, photo and 
     "prod_attendance":  { ".read": "auth != null", ".write": "auth != null" },
     "prod_attendtrack": { ".read": "auth != null", ".write": "auth != null" },
     "prod_attendphotos": { ".read": "auth != null", ".write": "auth != null" },
+    "prod_voice":       { ".read": "auth != null", ".write": "auth != null" },
     "prod_faces":       { ".read": "auth != null", ".write": "auth != null" },
     "prod_chat":        { ".read": "auth != null", ".write": "auth != null" },
     "prod_orders":      { ".read": "auth != null", ".write": "auth != null" }

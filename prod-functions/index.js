@@ -37,7 +37,7 @@ const toAgg = (site) => v => v.role === 'aggregator' && (v.siteId === 'all' || !
 /* Aggregator raised an escalation -> staff (level 1 = Site Supervisor) */
 exports.onEscalationCreated = onValueCreated(opt('/prod_escalations/{id}'), async ev => {
   const e = ev.data.val(); if (!e) return;
-  await send(await tokensFor(toStaff(e.siteId)), `🚨 Client escalation — ${e.sev}`, `${e.cat}: ${(e.text || '').slice(0, 90)}`, 'ESC-' + pad3(e.n), { type: 'esc' });
+  await send(await tokensFor(toStaff(e.siteId)), (e.src === 'staff' ? `📢 Staff complaint — ${e.sev}` : `🚨 Client escalation — ${e.sev}`), `${e.cat}: ${(e.text || '').slice(0, 90)}`, 'ESC-' + pad3(e.n), { type: 'esc' });
 });
 /* Escalation status / level changed -> client (status) or staff (moved up) */
 exports.onEscalationUpdated = onValueUpdated(opt('/prod_escalations/{id}'), async ev => {

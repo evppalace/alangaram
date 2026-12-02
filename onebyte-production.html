@@ -1483,7 +1483,7 @@ function renderHome(){
   el.innerHTML = `
     <div class="greet"><div class="crest"></div><small>${gr}</small><b>${esc(me.name)}</b><small>${new Date().toLocaleDateString(LOC(), {weekday:'long', day:'numeric', month:'long'})} · ${esc(ROLES[me.role].label)}</small>
       <div class="pillrow"><span class="pill">🍽️ ${Object.keys(sites).length} counters</span><span class="pill">📦 ${list.length} items</span>${low.length?`<span class="pill">⚠️ ${low.length} low stock</span>`:''}</div></div>
-    ${bigAttHtml()}${typeof nextCardHtml==='function'?nextCardHtml():''}
+    ${bigAttHtml()}${typeof complaintBtnHtml==='function'?complaintBtnHtml():''}${typeof nextCardHtml==='function'?nextCardHtml():''}
     ${bigActionsHtml()}
     <div class="qa">${qa.map(x=>`<button data-qa="${x}"><i>${NAV[x][0]}</i>${NAV[x][1]}</button>`).join('')}</div>
     <div class="hero scene">${sceneSvg({seed:5})}<div class="cap"><span>Kitchen → vehicle → counter</span><span>${new Date().toLocaleDateString(LOC(), {weekday:'short', day:'numeric', month:'short'})}</span></div></div>
@@ -3036,7 +3036,7 @@ const stLabel = s => ({open:'Open', ack:'Acknowledged', progress:'In progress', 
 function escCard(id, e, staff){
   const hist = Object.values(e.hist||{}).sort((a,b)=>a.ts-b.ts), lv = escList()[Math.min((e.level||1),3)-1] || {};
   return `<div class="card" style="${(e.sev==='critical'||e.sev==='high')&&e.status!=='closed'&&e.status!=='resolved'?'border-left:5px solid var(--red)':''}"><div class="row"><div class="grow"><b>${escRef(e)} · ${esc(e.cat)}</b><div class="sub">${esc((sites[e.siteId]||{}).name||'All counters')}${e.meal?' · '+esc(e.meal):''} · ${esc(e.sev)} · Level ${e.level||1} · by ${esc(e.by)} · ${ago(e.ts)}</div></div>${slaBadge(e)}</div>
-    <div style="font-size:13.5px;margin-top:6px">${esc(e.text)}</div>${e.photoKey?photoBox(e.photoKey,'',{ro:true}):''}${(!staff&&e.status!=='closed')?photoBox('esc_'+id,'Add photo',{}):photoBox('esc_'+id,'',{ro:true})}<div style="margin-top:6px"><span class="badge ${e.status==='open'?'red':e.status==='resolved'||e.status==='closed'?'':'blue'}">${stLabel(e.status)}</span></div>
+    <div style="font-size:13.5px;margin-top:6px">${esc(e.text)}</div>${e.voiceKey?`<button class="btn sec" data-voice="${e.voiceKey}" style="padding:7px 12px;margin-top:6px">▶ Play voice note${e.vd?' ('+e.vd+'s)':''}</button>`:''}${e.photoKey?photoBox(e.photoKey,'',{ro:true}):''}${(!staff&&e.status!=='closed')?photoBox('esc_'+id,'Add photo',{}):photoBox('esc_'+id,'',{ro:true})}<div style="margin-top:6px"><span class="badge ${e.status==='open'?'red':e.status==='resolved'||e.status==='closed'?'':'blue'}">${stLabel(e.status)}</span></div>
     ${hist.length?`<div class="tl">${hist.map(h=>`<div><b>${esc(h.by)}</b> · ${hm(h.ts)} ${new Date(h.ts).toLocaleDateString(LOC(), {day:'numeric',month:'short'})} — ${esc(h.text)}</div>`).join('')}</div>`:''}
     <div class="actions">${staff ? (e.status==='open'?`<button data-ea="ack" data-id="${id}">Acknowledge</button>`:'')+(e.status==='open'||e.status==='ack'?`<button data-ea="progress" data-id="${id}">Working on it</button>`:'')+(e.status!=='resolved'&&e.status!=='closed'?`<button data-ea="resolve" data-id="${id}">Resolve</button>`:'')
       : (e.status==='resolved'?`<button data-ea="close" data-id="${id}">✔ Confirm fixed</button><button data-ea="reopen" data-id="${id}">Not fixed</button>`:'')+((e.status!=='resolved'&&e.status!=='closed'&&(e.level||1)<3)?`<button data-ea="up" data-id="${id}">⬆ Escalate to level ${(e.level||1)+1}</button>`:'')}</div>
@@ -3078,6 +3078,64 @@ function renderAgEsc(){
       .then(()=>{ escDraft = {siteId:'',meal:'',cat:ESC_CATS[0],sev:'medium',text:''}; toast('Escalation '+escRef({n})+' raised'); renderAgEsc(); }); };
   el.querySelectorAll('[data-ea]').forEach(b=>b.onclick=()=>escAction(b.dataset.id, b.dataset.ea));
 }
+
+/* ============ STAFF COMPLAINTS (anyone can raise; voice + photo optional) ============ */
+let cmpRec = null, cmpVoice = null;
+const cmpRoleOk = () => me && me.id!=='setup' && ROLES[me.role] && me.role!=='aggregator';
+function complaintBtnHtml(){
+  if (!cmpRoleOk()) return '';
+  return `<button type="button" class="btn sec" data-complaint="1" style="width:100%;margin:8px 0;border-color:#e8b4ac;color:#a3261b;font-weight:700">📢 Raise a complaint · புகார் சொல்லுங்கள்</button>`;
+}
+function cmpRecStop(cancel){ if (!cmpRec) return; cmpRec.cancel = !!cancel; try{ cmpRec.rec.stop(); }catch(e){ try{ cmpRec.stream.getTracks().forEach(t=>t.stop()); }catch(_){} clearInterval(cmpRec.timer); cmpRec = null; } }
+function cmpRecStart(){
+  if (!navigator.mediaDevices || !window.MediaRecorder){ alert('Voice recording is not supported on this phone.'); return; }
+  navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
+    const mt = ['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(stream, Object.assign({audioBitsPerSecond:20000}, mt?{mimeType:mt}:{})), chunks = [], t0 = Date.now();
+    rec.ondataavailable = e=>{ if (e.data && e.data.size) chunks.push(e.data); };
+    const paint = () => { const b = $('cm_rec'); if (!b) return; if (cmpRec) { const s = Math.round((Date.now()-t0)/1000); b.innerHTML = '⏹ Stop recording · '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); b.style.background = '#fde3df'; } };
+    cmpRec = { rec, stream, cancel:false, timer:setInterval(()=>{ paint(); if (Date.now()-t0>=60000) cmpRecStop(false); },500) }; paint();
+    rec.onstop = ()=>{ stream.getTracks().forEach(t=>t.stop()); const cancel = cmpRec && cmpRec.cancel, secs = Math.round((Date.now()-t0)/1000); clearInterval(cmpRec&&cmpRec.timer); cmpRec = null;
+      if (!cancel && secs>=1){ const blob = new Blob(chunks, {type:rec.mimeType||'audio/webm'}); if (blob.size>480000) alert('Voice note too long. Keep it under 60 seconds.'); else { const fr = new FileReader(); fr.onload = ()=>{ cmpVoice = { au:fr.result, ad:secs }; cmpVoiceUi(); }; fr.readAsDataURL(blob); return; } }
+      cmpVoiceUi(); };
+    rec.start();
+  }).catch(()=>alert('Allow the Microphone for this app to record a voice note.'));
+}
+function cmpVoiceUi(){
+  const b = $('cm_rec'), p = $('cm_play'); if (!b) return; b.style.background = '';
+  b.innerHTML = cmpVoice ? '🎤 Record again' : '🎤 Record voice note';
+  if (p) p.innerHTML = cmpVoice ? `<audio controls src="${cmpVoice.au}" style="width:100%;margin-top:6px"></audio><button class="btn sec" id="cm_rm" style="padding:6px 10px;margin-top:4px">Remove voice note</button>` : '';
+  const rm = $('cm_rm'); if (rm) rm.onclick = ()=>{ cmpVoice = null; cmpVoiceUi(); };
+}
+function complaintOpen(){
+  if (!cmpRoleOk()) return; cmpVoice = null; const mySite = (me.siteId && sites[me.siteId]) ? me.siteId : 'all';
+  openSheet(`<h3>📢 Raise a complaint</h3><div class="sub" style="margin-bottom:6px">Tell us what is wrong. Type, speak or add a photo — only one of them is needed.</div>
+    <label>Counter</label><select id="cm_site"><option value="all">All / general / kitchen</option>${Object.entries(sites).map(([k,s])=>`<option value="${k}" ${mySite===k?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
+    <div class="two"><div><label>Meal</label><select id="cm_meal"><option value="">—</option>${MEALS.map(m=>`<option>${m}</option>`).join('')}</select></div>
+    <div><label>What is it about</label><select id="cm_cat">${ESC_CATS.map(c=>`<option>${c}</option>`).join('')}</select></div></div>
+    <label>How serious</label><select id="cm_sev">${SEVS.map(([v,l])=>`<option value="${v}" ${v==='medium'?'selected':''}>${l}</option>`).join('')}</select>
+    <label>Details <span class="sub" style="display:inline">(optional)</span></label><textarea id="cm_text" rows="3" placeholder="What happened?"></textarea>
+    <button type="button" class="btn sec" id="cm_rec" style="width:100%;margin-top:8px">🎤 Record voice note</button><div id="cm_play"></div>
+    ${photoBox(draftCtx('cmp'),'Add photo (optional)',{draft:'cmp'})}
+    <button class="btn save" id="cm_go" style="background:linear-gradient(135deg,#ff6b6b,#d6453a)">Send complaint</button><button class="btn sec save" id="cm_x">Cancel</button>`);
+  $('cm_rec').onclick = ()=>{ if (cmpRec) cmpRecStop(false); else cmpRecStart(); };
+  $('cm_x').onclick = ()=>{ cmpRecStop(true); cmpVoice = null; closeSheet(); };
+  $('cm_go').onclick = ()=>{
+    if (cmpRec){ alert('Stop the recording first.'); return; }
+    const text = $('cm_text').value.trim(), hasPh = phCount(PHD.cmp||'')>0;
+    if (!text && !cmpVoice && !hasPh){ alert('Please type, record a voice note, or add a photo.'); return; }
+    const g = $('cm_go'); g.disabled = true; const n = Object.values(escs).reduce((a,e)=>Math.max(a,e.n||0),0)+1, now = Date.now(), sev = $('cm_sev').value, cat = $('cm_cat').value;
+    const finish = vk => db.ref(P+'escalations').push({ n, siteId:$('cm_site').value, meal:$('cm_meal').value||null, cat, sev, text:text||(cmpVoice?'(voice note)':'(photo)'), by:me.name, byRole:me.role, src:'staff', voiceKey:vk||null, vd:cmpVoice?cmpVoice.ad:null, ts:now, upd:now, status:'open', level:1, due:now+slaHrs(sev)*3600000, photoKey:usePh('cmp') })
+      .then(()=>{ cmpVoice = null; closeSheet(); toast('Complaint '+escRef({n})+' sent'); }).catch(()=>{ g.disabled = false; alert('Could not send. Check the internet and try again.'); });
+    if (cmpVoice){ const vk = db.ref(P+'voice').push().key; db.ref(P+'voice/'+vk).set({ au:cmpVoice.au, ad:cmpVoice.ad, by:me.name, ts:now }).then(()=>finish(vk)).catch(()=>{ g.disabled = false; alert('Could not send the voice note. Check the internet and try again.'); }); }
+    else finish(null);
+  };
+}
+document.addEventListener('click', e=>{
+  const c = e.target.closest && e.target.closest('[data-complaint]'); if (c){ e.preventDefault(); complaintOpen(); return; }
+  const v = e.target.closest && e.target.closest('[data-voice]'); if (v){ e.preventDefault(); v.disabled = true; const old = v.innerHTML; v.innerHTML = 'Loading…';
+    db.ref(P+'voice/'+v.dataset.voice).once('value').then(s=>{ const x = s.val(); v.disabled = false; v.innerHTML = old; if (!x||!x.au){ toast('Voice note not found'); return; } const a = new Audio(x.au); a.play().catch(()=>toast('Could not play')); }).catch(()=>{ v.disabled = false; v.innerHTML = old; toast('Could not load voice note'); }); }
+});
 
 /* ================= AGGREGATOR: CONTACT ================= */
 function renderAgContact(){
