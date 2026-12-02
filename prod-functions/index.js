@@ -186,3 +186,55 @@ exports.nightlyBackup = onSchedule({ schedule: '30 1 * * *', timeZone: 'Asia/Kol
   const old = files.map(f => f.name).sort().slice(0, -30);
   await Promise.all(old.map(n => admin.storage().bucket().file(n).delete().catch(() => {})));
 });
+
+/* ---- Shift checklist, batter and daily reminders ---- */
+const KITCHEN = ['admin', 'opsmanager', 'prodmanager', 'kitchen', 'cook', 'store'];
+const siteName = async id => ((await admin.database().ref('prod_sites/' + id + '/name').once('value')).val()) || id;
+const istTomorrow = () => istDate(new Date(Date.now() + 86400000));
+/* Checklist events: sent to supervisor, shortages to kitchen, supervisor result back to counter */
+exports.onShiftWrite = onValueWritten(opt('/prod_shift/{date}/{site}'), async ev => {
+  const a = ev.data.before.val() || {}, b = ev.data.after.val(); if (!b) return;
+  const site = ev.params.site, nm = await siteName(site);
+  if (b.submitted && !a.submitted)
+    await send(await tokensFor(v => ['supervisor', 'admin', 'opsmanager', 'prodmanager'].includes(v.role) && (v.role !== 'supervisor' || v.siteId === 'all' || v.siteId === site)), `🧾 ${nm}: shift checklist sent`, b.shorts ? 'Short: ' + b.shorts : 'All items received. Please check uniforms & hygiene.', '', { type: 'shift' });
+  if (b.shorts && b.shorts !== a.shorts)
+    await send(await tokensFor(v => KITCHEN.includes(v.role)), `⚠ ${nm}: items short`, b.shorts.slice(0, 140), '', { type: 'shift', loud: '1' });
+  if (b.toolsMiss && b.toolsMiss !== a.toolsMiss)
+    await send(await tokensFor(v => ['supervisor', 'admin', 'opsmanager'].includes(v.role) && (v.role !== 'supervisor' || v.siteId === 'all' || v.siteId === site)), `🥄 ${nm}: utensils missing`, b.toolsMiss, '', { type: 'shift' });
+  if (b.dosa && b.dosa.shorts && b.dosa.shorts !== (a.dosa || {}).shorts)
+    await send(await tokensFor(v => KITCHEN.includes(v.role)), `🥞 ${nm}: dosa raw material short`, b.dosa.shorts.slice(0, 140), '', { type: 'shift', loud: '1' });
+  if (b.sup && (!a.sup || a.sup.ts !== b.sup.ts))
+    await send(await tokensFor(v => ['counter', 'dosamaster'].includes(v.role) && (v.siteId === site || v.siteId === 'all')), b.sup.ok ? '✅ Supervisor approved your checklist' : '⚠ Supervisor: action needed', b.sup.note || (b.sup.ok ? 'Uniforms & hygiene OK' : ''), '', { type: 'shift' });
+});
+/* Batter entered -> kitchen */
+exports.onBatterWrite = onValueWritten(opt('/prod_batter/{date}/{site}'), async ev => {
+  const b = ev.data.after.val(); if (!b) return;
+  const nm = await siteName(ev.params.site);
+  await send(await tokensFor(v => KITCHEN.includes(v.role)), `🥣 Batter for ${ev.params.date}: ${nm}`, `Breakfast ${b.bf} kg · Dinner ${b.dn} kg`, '', { type: 'batter' });
+});
+/* Daily reminders: runs every 5 minutes, fires each reminder once at its set time (Masters → Reminders) */
+const REM = {
+  batterAsk: { t: '17:00', on: true, kind: 'batterAsk', title: "🥣 Tomorrow's batter", text: 'Enter the batter quantity you need tomorrow (breakfast + dinner). Due by 6:00 PM.', roles: ['counter', 'supervisor', 'dosamaster'] },
+  batterCheck: { t: '18:00', on: true, kind: 'batterCheck', title: '🥣 Batter list for tomorrow', text: 'Batter quantities are in. Prepare and load in the morning vehicle.', roles: ['supervisor', 'admin', 'opsmanager', 'prodmanager', 'kitchen', 'cook'] },
+  rawMat: { t: '19:00', on: true, kind: 'text', title: '📝 Raw materials', text: "Check tomorrow's raw material requirement and purchases before closing.", roles: ['store', 'kitchen', 'cook', 'prodmanager', 'opsmanager'] },
+  driver: { t: '20:00', on: true, kind: 'text', title: "⛽ Tomorrow's trips", text: 'Check diesel, keep toll / FASTag balance ready and check the vehicle.', roles: ['driver'] }
+};
+exports.reminderTick = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Asia/Kolkata', region: REGION }, async () => {
+  const db = admin.database(), today = istDate(), tm = istTomorrow(), ist = new Date(Date.now() + 330 * 60000);
+  const nowMin = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const [cfgS, sentS, sitesS, usersS, batS] = await Promise.all(['prod_settings/reminders', 'prod_settings/remSent/' + today, 'prod_sites', 'prod_users', 'prod_batter/' + tm].map(p => db.ref(p).once('value').then(s => s.val() || {})));
+  for (const [k, def] of Object.entries(REM)) {
+    const c = Object.assign({}, def, cfgS[k] || {}); if (!c.on || sentS[k]) continue;
+    const [h, m] = String(c.t).split(':').map(Number), at = h * 60 + m;
+    if (nowMin < at || nowMin > at + 14) continue;                    // fire within the 15 minutes after the set time
+    await db.ref('prod_settings/remSent/' + today + '/' + k).set(Date.now());
+    const siteIds = Object.keys(sitesS), missing = siteIds.filter(s => !batS[s]);
+    if (c.kind === 'batterAsk') {
+      if (!missing.length) continue;
+      await send(await tokensFor(v => c.roles.includes(v.role) && (v.siteId === 'all' || !v.siteId || missing.includes(v.siteId))), c.title, c.text, '', { type: 'batter', loud: '1' });
+    } else if (c.kind === 'batterCheck') {
+      const lines = siteIds.map(s => `${(sitesS[s] || {}).name || s}: ${batS[s] ? batS[s].bf + '/' + batS[s].dn + ' kg' : 'NOT ENTERED'}`).join(' · ');
+      await send(await tokensFor(v => c.roles.includes(v.role)), missing.length ? `⚠ Batter missing: ${missing.map(s => (sitesS[s] || {}).name || s).join(', ')}` : c.title, `${lines} (breakfast/dinner)`, '', { type: 'batter', loud: missing.length ? '1' : '' });
+    } else await send(await tokensFor(v => c.roles.includes(v.role)), c.title, c.text, '', { type: 'reminder' });
+  }
+});
