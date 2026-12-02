@@ -762,6 +762,11 @@ const I18N_DICT = {
 "Users":["उपयोगकर्ता","பயனர்கள்"],
 "Attendance":["उपस्थिति","வருகைப் பதிவு"],
 "Chat":["चैट","அரட்டை"],
+"Shift":["शिफ्ट","ஷிப்ட்"],
+"Cook plan":["खाना योजना","சமையல் திட்டம்"],
+"Poster":["पोस्टर","போஸ்டர்"],
+"Dosa Master":["दोसा मास्टर","தோசை மாஸ்டர்"],
+"Staff attendance":["स्टाफ उपस्थिति","ஊழியர் வருகை"],
 "Problem":["समस्या","பிரச்சனை"],
 "More":["और","மேலும்"],
 /* roles */
@@ -1228,14 +1233,14 @@ const ROLES = {
   admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat'] },
   opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
   prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
-  store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','req','issue','stock','purchase','prod','plan','attend','shift','cplan','chat'] },
-  kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','prod','issue','meals','stock','plan','dishes','attend','shift','cplan','chat'] },
-  cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','req','prod','issue','meals','dishes','attend','shift','cplan','chat'] },
+  store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat'] },
+  kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','cplan','shift','prod','issue','meals','stock','plan','dishes','attend','chat'] },
+  cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','cplan','shift','req','prod','issue','meals','dishes','attend','chat'] },
   driver:      { label:'Driver',             desc:'Trips',                         tabs:['home','attend','dresc','chat'] },
-  supervisor:  { label:'Site Supervisor',    desc:'Trips & receiving, own counter, client escalations',tabs:['home','meals','dishes','client','attend','shift','cplan','poster','chat'], site:true },
+  supervisor:  { label:'Site Supervisor',    desc:'Trips & receiving, own counter, client escalations',tabs:['home','shift','meals','dishes','client','attend','cplan','poster','chat'], site:true },
   aggregator:  { label:'Aggregator / Client', desc:'Live view, ratings, feedback, escalation', tabs:['agg','aglive','agrate','agesc','agrep','agcontact'], siteOpt:true },
   dosamaster:  { label:'Dosa Master',        desc:'Raw material pick-up check, own counter',tabs:['home','shift','attend','chat'], site:true },
-  counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','meals','dishes','attend','shift','chat'], site:true }
+  counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','shift','meals','dishes','attend','chat'], site:true }
 };
 const isPMrole = r => r==='prodmanager' || r==='opsmanager';
 const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
@@ -1443,12 +1448,13 @@ function postNotice(){
 /* ---- role job buttons: the 2-3 things each person does most, big and with icons ---- */
 let homeMore = false;
 const BIGACT = {
-  cook:[['req','📝','Send requirement','Vegetables & provisions'],['prod','🍳','Start cooking',"Today's dishes & quantities"],['dishes','🍛','Dishes','Dishes & recipes']],
-  kitchen:[['prod','🍳','Start cooking',"Today's dishes & quantities"],['issue','📤','Issue to kitchen','Approved requirements'],['meals','🚚','Meals','Meals & dispatch']],
+  cook:[['cplan','🍳','Cooking plan','Today\'s menu from the office'],['shift','🛒','Evening order','Milk, curd, eggs, vegetables'],['req','📝','Send requirement','Vegetables & provisions'],['prod','🍳','Start cooking',"Today's dishes & quantities"],['dishes','🍛','Dishes','Dishes & recipes']],
+  kitchen:[['cplan','🍳','Cooking plan','Today\'s menu from the office'],['shift','🛒','Evening order','Milk, curd, eggs, vegetables'],['prod','🍳','Start cooking',"Today's dishes & quantities"],['issue','📤','Issue to kitchen','Approved requirements'],['meals','🚚','Meals','Meals & dispatch']],
   store:[['purchase','🛒','Receive stock','Goods received from vendor'],['issue','📤','Issue to kitchen','Approved requirements'],['stock','📦','Check stock','Low & expiring items']],
   prodmanager:[['req','✅','Approvals','Approve cook requirements'],['prod','🍳','Production','Plan, QC & dispatch'],['plan','🗓️','Meal plan','Dishes & quantities']],
-  supervisor:[['meals','📍','Receive & weigh','Arrival QC, weighing, sales'],['dishes','🍛','Dishes','Dishes & recipes']],
-  counter:[['meals','📍','Receive & weigh','Arrival QC, weighing, sales'],['dishes','🍛','Dishes','Dishes & recipes']],
+  supervisor:[['shift','🧾','Shift checklist','Check & approve the counter'],['meals','📍','Receive & weigh','Arrival QC, weighing, sales'],['dishes','🍛','Dishes','Dishes & recipes']],
+  dosamaster:[['shift','🥞','Raw materials','Picked from the kitchen'],['attend','🕒','Attendance','Sign in / out']],
+  counter:[['shift','🧾','Shift checklist','Bain marie, items, batter'],['meals','📍','Receive & weigh','Arrival QC, weighing, sales'],['dishes','🍛','Dishes','Dishes & recipes']],
   admin:[['prod','🍳','Production','Plan, QC & dispatch'],['req','✅','Approvals','Approve cook requirements'],['stock','📦','Check stock','Low & expiring items']]
 };
 BIGACT.opsmanager = BIGACT.prodmanager;
@@ -3131,7 +3137,7 @@ function complaintOpen(){
     ${photoBox(draftCtx('cmp'),'Add photo (optional)',{draft:'cmp'})}
     <button class="btn save" id="cm_go" style="background:linear-gradient(135deg,#ff6b6b,#d6453a)">Send complaint</button><button class="btn sec save" id="cm_x">Cancel</button>`);
   $('cm_rec').onclick = ()=>{ if (cmpRec) cmpRecStop(false); else cmpRecStart(); };
-  $('cm_x').onclick = ()=>{ cmpRecStop(true); cmpVoice = null; closeSheet(); };
+  $('cm_x').onclick = ()=>{ cmpRecStop(true); cmpVoice = null; delete PHD.cmp; closeSheet(); };
   $('cm_go').onclick = ()=>{
     if (cmpRec){ alert('Stop the recording first.'); return; }
     const text = $('cm_text').value.trim(), hasPh = phCount(PHD.cmp||'')>0;
@@ -4562,7 +4568,7 @@ function attSignOutDo(){
 }
 /* GPS while signed in: native background service when available, else browser (screen open) */
 function startAttTracking(){
-  if (attTrk || !me) return;
+  if (attTrk || !me || attStrict(me)) return;   /* counter staff: location is checked only at sign-in / sign-out */
   const BG = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BackgroundGeolocation; let last = 0;
   const post = (lat,lng) => { const now = Date.now(); if (now-last < 120000) return; last = now; const d = todayKey();
     const pt = { lat:+lat.toFixed(6), lng:+lng.toFixed(6), ts:now, bg:!!BG };
@@ -4588,8 +4594,11 @@ function attendTick(){
   if (attOpen(attRec(d,me.id))) startAttTracking(); else if (attTrk) stopAttTracking();
   if (!attStaleDone && Object.keys(attendance).length){
     attStaleDone = true;
-    Object.keys(attendance).filter(k=>k<d).forEach(k=>{ const rec = attRec(k,me.id), s = attOpen(rec); if (!s) return;
-      const o = (rec.last && rec.last.ts>s.i) ? rec.last.ts : s.i+8*3600000; db.ref(P+'attendance/'+k+'/'+me.id+'/segs/'+s.id).update({ o, auto:true }); });
+    const all = faceRoleOk();   /* supervisors & managers also close forgotten sign-outs of staff they punch for */
+    Object.keys(attendance).filter(k=>k<d).forEach(k=>Object.entries(attendance[k]||{}).forEach(([uid,rec])=>{ if (!all && uid!==me.id) return; const s = attOpen(rec); if (!s) return;
+      const u = users[uid]||{}, sh = u.shift && attShifts()[u.shift]; let o = (rec.last && rec.last.ts>s.i) ? rec.last.ts : s.i+8*3600000;
+      if (sh && sh.e){ const se = new Date(k+'T'+sh.e+':00').getTime(); if (se > s.i) o = se; }
+      db.ref(P+'attendance/'+k+'/'+uid+'/segs/'+s.id).update({ o, auto:true }); }));
   }
   const h = $('p-home'); if (h && can('home') && me.role!=='driver'){
     const ex = h.querySelector('#attCard'), big = h.querySelector('.bigatt');
@@ -4647,7 +4656,7 @@ function attMeHtml(){
   return `<div class="card" style="${s?'border-color:#9fd3b8;background:#EEF8F2':''}"><div style="text-align:center;padding:6px 0">
       <div style="font-size:40px">${s?'🟢':attOff(d)&&!segs.length?'🏖️':'⚪'}</div><div style="font-size:19px;font-weight:700">${s?'You are signed in':segs.length?'Signed out':attOff(d)?'Holiday today':'Not signed in'}</div>
       <div class="sub">${s?'Since '+attT(s.i)+' · '+attHrs(attMins(rec,d)):segs.length?'Today '+attHrs(attMins(rec,d)):(attOff(d)?attOff(d)+' · sign in only if you are working':new Date().toLocaleDateString(LOC(), {weekday:'long', day:'numeric', month:'long'}))}</div>
-      ${s?`<div class="sub" style="margin-top:4px">📡 Location tracking is ON while you are signed in${rec&&rec.last?' · last ping '+attT(rec.last.ts):''}</div>`:''}
+      ${s&&!attStrict(me)?`<div class="sub" style="margin-top:4px">📡 Location tracking is ON while you are signed in${rec&&rec.last?' · last ping '+attT(rec.last.ts):''}</div>`:''}
       <div style="margin-top:12px">${s?'<button class="btn danger" data-att="out" style="width:100%">Sign out</button>':'<button class="btn" data-att="in" style="width:100%">Sign in</button>'}</div>
       ${rec&&attFlags(rec,d)?`<div style="margin-top:8px">${attFlags(rec,d)}</div>`:''}</div></div>
     ${segs.length?`<h2>Today</h2><div class="card">${segs.map(x=>`<div class="row" style="margin:4px 0"><div class="grow">In ${attT(x.i)}${x.o?' → Out '+attT(x.o):' → still in'}</div><b>${x.o?attHrs((x.o-x.i)/60000):''}</b></div>`).join('')}</div>`:''}
@@ -4668,13 +4677,13 @@ function attTeamHtml(){
 }
 function attMonthData(){
   const ym = attMonth, days = Object.keys(attendance).filter(k=>k.startsWith(ym)).sort();
-  return attStaff().map(([uid,u])=>{ let p=0,l=0,half=0,tot=0,hol=0; days.forEach(k=>{ const r = attRec(k,uid); if (!r||!attSegs(r).length) return; const kd = attKind(r,k); if (attOff(k)){ hol++; tot += attMins(r,k); return; } p += (kd==='present'||kd==='in')?1:0; half += kd==='half'?1:0; tot += attMins(r,k); if (r.lateMin) l++; });
-    return { uid, name:u.name||u.username, role:(ROLES[u.role]||{}).label||u.role, present:p, half, late:l, hol, mins:tot }; });
+  return attStaff().map(([uid,u])=>{ let p=0,l=0,half=0,tot=0,hol=0,ea=0; days.forEach(k=>{ const r = attRec(k,uid); if (!r||!attSegs(r).length) return; const kd = attKind(r,k); if (attOff(k)){ hol++; tot += attMins(r,k); return; } p += (kd==='present'||kd==='in')?1:0; half += kd==='half'?1:0; tot += attMins(r,k); if (r.lateMin) l++; if (r.earlyMin) ea++; });
+    return { uid, name:u.name||u.username, role:(ROLES[u.role]||{}).label||u.role, present:p, half, late:l, early:ea, hol, mins:tot }; });
 }
 function attMonthHtml(){
   const rows = attMonthData(), td = 'padding:7px 8px;border-top:1px solid #e3ebe7';
   return `<div class="card"><div class="two"><div><label>Month</label><input type="month" id="at_month" value="${attMonth}" max="${todayKey().slice(0,7)}"></div><div style="display:flex;align-items:flex-end;gap:8px"><button class="btn sec" id="at_csv" style="padding:11px 12px">CSV</button><button class="btn sec" id="at_wa" style="padding:11px 12px">WhatsApp</button></div></div></div>
-    <div class="card" style="padding:0;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr>${['Name','Role','Full','Half','Late','Hol. work','Hours'].map(c=>`<th style="text-align:left;padding:8px">${c}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td style="${td}"><b>${esc(r.name)}</b></td><td style="${td}">${esc(r.role)}</td><td style="${td}">${r.present}</td><td style="${td}">${r.half}</td><td style="${td}">${r.late}</td><td style="${td}">${r.hol}</td><td style="${td};white-space:nowrap">${attHrs(r.mins)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="card" style="padding:0;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr>${['Name','Role','Full','Half','Late','Left early','Hol. work','Hours'].map(c=>`<th style="text-align:left;padding:8px">${c}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td style="${td}"><b>${esc(r.name)}</b></td><td style="${td}">${esc(r.role)}</td><td style="${td}">${r.present}</td><td style="${td}">${r.half}</td><td style="${td}">${r.late}</td><td style="${td}">${r.early||0}</td><td style="${td}">${r.hol}</td><td style="${td};white-space:nowrap">${attHrs(r.mins)}</td></tr>`).join('')}</tbody></table></div>
     <div class="sub" style="margin-top:8px">Full day = ${settings.attFull||8}h or more · Half day = ${settings.attHalf||4}h or more · Sundays / public holidays are not counted as absent; hours worked on them show as Holiday work. Change under Masters → Attendance.</div>`;
 }
 function attText(){
@@ -4683,7 +4692,7 @@ function attText(){
 }
 function attCsv(){
   const q = v => '"'+String(v==null?'':v).replace(/"/g,'""')+'"'; let out;
-  if (attTab==='month') out = [['Name','Role','Full days','Half days','Late days','Holiday-work days','Total hours'].map(q).join(',')].concat(attMonthData().map(r=>[r.name,r.role,r.present,r.half,r.late,r.hol,(r.mins/60).toFixed(2)].map(q).join(',')));
+  if (attTab==='month') out = [['Name','Role','Full days','Half days','Late days','Left-early days','Holiday-work days','Total hours'].map(q).join(',')].concat(attMonthData().map(r=>[r.name,r.role,r.present,r.half,r.late,r.early||0,r.hol,(r.mins/60).toFixed(2)].map(q).join(',')));
   else out = [['Date','Name','Role','Sign in','Sign out','Hours','Late (min)','Status'].map(q).join(',')].concat(attStaff().map(([uid,u])=>{ const r = attRec(attDate,uid), s = attSegs(r); return [attDate,u.name||u.username,(ROLES[u.role]||{}).label,s.length?attT(s[0].i):'',s.length&&s[s.length-1].o?attT(s[s.length-1].o):'',(attMins(r,attDate)/60).toFixed(2),r&&r.lateMin||'',attKind(r,attDate)].map(q).join(','); }));
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿'+out.join('\n')], {type:'text/csv'})); a.download = 'onebyte-attendance-'+(attTab==='month'?attMonth:attDate)+'.csv'; document.body.appendChild(a); a.click(); a.remove();
 }
@@ -4958,8 +4967,8 @@ function shEveningHtml(tm, sid, r, dr, fill){
     const bt = shBatter(tm, sid), fr = r.fridge, late = !bt && new Date().getHours()>=18;
     h += `<h2 style="margin-top:14px">🌙 Evening</h2>`;
     h += `<div class="card" style="${bt?'border-color:#9fd3b8;background:#EEF8F2':late?'border-color:#e8b4ac;background:#FDF1EF':''}"><b>${bt?'✅':'🥣'} Tomorrow's batter — confirm by 6:00 PM</b>${late?'<div class="sub" style="color:#a3261b">Past 6:00 PM — enter it now</div>':''}`;
-    h += bt ? `<div class="sub">Breakfast <b>${esc(String(bt.bf))} kg</b> · Dinner <b>${esc(String(bt.dn))} kg</b> · ${esc(bt.by||'')} ${attT(bt.ts)}</div>` + (fill?`<button class="btn sec" data-sh="batter_edit" style="padding:7px 12px;margin-top:4px">Change</button>`:'') :
-      `<div class="sub">Batter for tomorrow's breakfast and dinner comes in the morning vehicle.</div><div class="two"><div><label>Breakfast batter (kg)</label><input type="number" step="any" min="0" id="sh_bf" value="${esc(dr.bf)}" ${ro}></div><div><label>Dinner batter (kg)</label><input type="number" step="any" min="0" id="sh_dn" value="${esc(dr.dn)}" ${ro}></div></div><button class="btn save" data-sh="batter" ${ro}>Confirm batter quantity</button>`;
+    h += (bt && !dr.bedit) ? `<div class="sub">Breakfast <b>${esc(String(bt.bf))} kg</b> · Dinner <b>${esc(String(bt.dn))} kg</b> · ${esc(bt.by||'')} ${attT(bt.ts)}</div>` + (fill?`<button class="btn sec" data-sh="batter_edit" style="padding:7px 12px;margin-top:4px">Change</button>`:'') :
+      `<div class="sub">Batter for tomorrow's breakfast and dinner comes in the morning vehicle.</div><div class="two"><div><label>Breakfast batter (kg)</label><input type="number" step="any" min="0" id="sh_bf" value="${esc(dr.bf)}" ${ro}></div><div><label>Dinner batter (kg)</label><input type="number" step="any" min="0" id="sh_dn" value="${esc(dr.dn)}" ${ro}></div></div><button class="btn save" data-sh="batter" ${ro}>Confirm batter quantity</button>${bt?`<button class="btn sec" data-sh="batter_cancel" style="margin-top:6px">Cancel change</button>`:''}`;
     h += `</div>`;
     h += shStep('','Fridge — items kept for dinner', !!fr, fr ? `<div class="sub">${shFridge().map(f=>(fr.ok&&fr.ok[f.id]?'✔ ':'✖ ')+esc(f.name)).join(' · ')} · ${esc(fr.by||'')} ${attT(fr.ts)}</div>` :
       `<div class="sub">Food and raw material arrive 10:30–11:30 AM and the kitchen closes at 10:30 AM, so dinner items must be stored in the fridge.</div>`+shFridge().map(f=>`<label class="row" style="gap:10px;margin:6px 0"><input type="checkbox" class="sh_f" data-id="${f.id}" ${dr.fridge[f.id]?'checked':''} ${ro} style="width:auto"><span class="grow">${esc(f.name)} stored in fridge</span></label>`).join('')+`<button class="btn save" data-sh="fridge" ${ro}>Confirm fridge storage</button>`, false);
@@ -4997,9 +5006,10 @@ function shAction(a, d, tm, sid, r, dr){
   else if (a==='submit'){ db.ref(base+'/submitted').set({ ts:now, by }).then(()=>ok('Sent to supervisor')); }
   else if (a==='sup_ok' || a==='sup_no'){ const u = $('sp_u').checked, hy = $('sp_h').checked, note = $('sp_n').value.trim(); if (a==='sup_ok' && !(u&&hy)){ alert('Tick both to approve, or use "Needs action".'); return; } if (a==='sup_no' && !note){ alert('Write what needs action.'); return; } db.ref(base+'/sup').set({ ok:a==='sup_ok', uniform:u, hygiene:hy, note, ts:now, by }).then(()=>ok(a==='sup_ok'?'Approved':'Sent back for action')); }
   else if (a==='batter' || a==='batter_edit'){
-    if (a==='batter_edit'){ const b = shBatter(tm,sid)||{}; shiftDraft.bf = b.bf; shiftDraft.dn = b.dn; db.ref(P+'batter/'+tm+'/'+sid).remove(); return; }
+    if (a==='batter_cancel'){ dr.bedit = false; renderShift(); return; }
+    if (a==='batter_edit'){ const b = shBatter(tm,sid)||{}; dr.bf = b.bf; dr.dn = b.dn; dr.bedit = true; renderShift(); return; }
     const bf = parseFloat(dr.bf), dn = parseFloat(dr.dn); if (!(bf>=0) || !(dn>=0)){ alert('Enter both quantities (0 if none).'); return; }
-    db.ref(P+'batter/'+tm+'/'+sid).set({ bf, dn, by, ts:now }).then(()=>ok('Batter confirmed')); }
+    db.ref(P+'batter/'+tm+'/'+sid).set({ bf, dn, by, ts:now }).then(()=>{ dr.bedit = false; ok('Batter confirmed'); }); }
   else if (a==='fridge'){ const f = shFridge(), m = {}; f.forEach(x=>m[x.id] = !!dr.fridge[x.id]); if (f.some(x=>!m[x.id]) && !confirm('Some items are not ticked. Save anyway?')) return; db.ref(base+'/fridge').set({ ok:m, ts:now, by }).then(()=>ok('Saved')); }
 }
 /* ---- Masters: shift lists + reminders ---- */
