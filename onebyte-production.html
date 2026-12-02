@@ -1354,6 +1354,7 @@ function listenNow(){
   bind('recipes', v=>recipes=v);
   db.ref(P+'shift').limitToLast(7).on('value', x=>{ shiftData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cplan').limitToLast(14).on('value', x=>{ cplanData = x.val()||{}; renderAll(); }, ()=>{});
+  db.ref(P+'dorder').limitToLast(7).on('value', x=>{ orderData = x.val()||{}; renderAll(); try{ shSchedule(true); }catch(e){} }, ()=>{});
   db.ref(P+'batter').limitToLast(7).on('value', x=>{ batterData = x.val()||{}; renderAll(); }, ()=>{});
   bind('ratings', v=>ratings=v);
   bind('feedback', v=>feedbacks=v);
@@ -1491,7 +1492,7 @@ function renderHome(){
   el.innerHTML = `
     <div class="greet"><div class="crest"></div><small>${gr}</small><b>${esc(me.name)}</b><small>${new Date().toLocaleDateString(LOC(), {weekday:'long', day:'numeric', month:'long'})} · ${esc(ROLES[me.role].label)}</small>
       <div class="pillrow"><span class="pill">🍽️ ${Object.keys(sites).length} counters</span><span class="pill">📦 ${list.length} items</span>${low.length?`<span class="pill">⚠️ ${low.length} low stock</span>`:''}</div></div>
-    ${bigAttHtml()}${typeof complaintBtnHtml==='function'?complaintBtnHtml():''}${typeof nextCardHtml==='function'?nextCardHtml():''}
+    ${bigAttHtml()}${typeof complaintBtnHtml==='function'?complaintBtnHtml():''}${typeof orderBannerHtml==='function'?orderBannerHtml():''}${typeof nextCardHtml==='function'?nextCardHtml():''}
     ${bigActionsHtml()}
     <div class="qa">${qa.map(x=>`<button data-qa="${x}"><i>${NAV[x][0]}</i>${NAV[x][1]}</button>`).join('')}</div>
     <div class="hero scene">${sceneSvg({seed:5})}<div class="cap"><span>Kitchen → vehicle → counter</span><span>${new Date().toLocaleDateString(LOC(), {weekday:'short', day:'numeric', month:'short'})}</span></div></div>
@@ -4862,27 +4863,32 @@ function attPhotosView(uid, d){
   });
 }
 /* ============ SHIFT: counter day-shift checklist, batter, supervisor check, reminders ============ */
-let shiftData = {}, batterData = {}, shiftSite = null, shiftDraft = {}, shiftDK = '';
+let orderData = {}, shiftData = {}, batterData = {}, shiftSite = null, shiftDraft = {}, shiftDK = '';
 const SHIFT_TOOLS_DEF = ['Serving spoons','Ladles','Tongs','Sambar ladle'];
 const SHIFT_ITEMS_DEF = ['Chutneys (for evening)','Extra sambar','Kurma','Oil','Vegetables','Channa'];
 const SHIFT_DOSA_DEF = ['Maida','Atta','Refined oil','Other oil','Salt','Sugar','Batter','Other items'];
+const SHIFT_ORDER_DEF = ['Milk','Curd','Eggs','Vegetables (if needed)','Mint leaves','Coriander leaves','Other items'];
 const SHIFT_FRIDGE_DEF = ['Batter','Chutneys','Sambar','Kurma'];
 const shList = (key, def, pre) => settings[key] ? Object.entries(settings[key]).map(([id,x])=>({ id, name:x.name, site:x.site||'' })) : def.map((n,i)=>({ id:pre+i, name:n, site:'' }));
 const shTools = () => shList('shiftTools', SHIFT_TOOLS_DEF, 't');
 const shItems = sid => shList('shiftItems', SHIFT_ITEMS_DEF, 'i').filter(x=>!x.site || x.site===sid);
 const shDosa = () => shList('shiftDosa', SHIFT_DOSA_DEF, 'd');
+const shOrd = () => shList('shiftOrder', SHIFT_ORDER_DEF, 'o');
 const shFridge = () => shList('shiftFridge', SHIFT_FRIDGE_DEF, 'f');
 const REM_DEF = {
   batterAsk:  { t:'17:00', on:true, kind:'batterAsk',  title:"🥣 Tomorrow's batter", text:"Enter the batter quantity you need tomorrow (breakfast + dinner). Due by 6:00 PM.", roles:['counter','supervisor'] },
   batterCheck:{ t:'18:00', on:true, kind:'batterCheck',title:'🥣 Batter list for tomorrow', text:'Batter quantities are in. Prepare and load in the morning vehicle.', roles:['supervisor','admin','opsmanager','prodmanager','kitchen','cook'] },
+  orderAlarm: { t:'18:00', every:15, until:'23:00', on:true, kind:'orderAlarm', title:'🛒 ORDER NOW — milk, curd, eggs, vegetables, mint, coriander', text:"Place tomorrow's evening order, then enter the items (or a photo) in the app to stop this alarm.", roles:['kitchen','cook'] },
   rawMat:     { t:'19:00', on:true, kind:'text', title:'📝 Raw materials', text:"Check tomorrow's raw material requirement and purchases before closing.", roles:['store','kitchen','cook','prodmanager','opsmanager'] },
   driver:     { t:'20:00', on:true, kind:'text', title:"⛽ Tomorrow's trips", text:'Check diesel, keep toll / FASTag balance ready and check the vehicle.', roles:['driver'] }
 };
-const REM_NAMES = { batterAsk:'Batter — ask counters (before 6 PM)', batterCheck:'Batter — list to kitchen (6 PM)', rawMat:'Raw materials — production', driver:'Diesel / toll — drivers' };
+const REM_NAMES = { orderAlarm:'Evening order alarm — milk, curd, eggs, vegetables (repeats until ordered)', batterAsk:'Batter — ask counters (before 6 PM)', batterCheck:'Batter — list to kitchen (6 PM)', rawMat:'Raw materials — production', driver:'Diesel / toll — drivers' };
 const remCfg = () => { const o = {}; Object.keys(REM_DEF).forEach(k=>o[k] = Object.assign({}, REM_DEF[k], (settings.reminders||{})[k]||{})); return o; };
 const shRec = (d,s) => ((shiftData||{})[d]||{})[s] || {};
 const shBatter = (d,s) => ((batterData||{})[d]||{})[s] || null;
 function shSiteId(){ if (me.siteId && me.siteId!=='all' && sites[me.siteId]) return me.siteId; if (!shiftSite || !sites[shiftSite]) shiftSite = Object.keys(sites)[0] || null; return shiftSite; }
+const shOrdRoles = ['kitchen','cook','store','admin','opsmanager','prodmanager'];
+const shOrdOpen = () => !((orderData||{})[todayKey()]);
 const shCanFill = () => ['counter','dosamaster','supervisor','admin','opsmanager','prodmanager'].includes(me.role);
 const shIsSup = () => ['supervisor','admin','opsmanager','prodmanager'].includes(me.role);
 const shNow = () => { const d = new Date(); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); };
@@ -4920,6 +4926,7 @@ function renderShift(){
     h += `</div>`;
   }
   if (!kitOnly && sid) h += shEveningHtml(tm, sid, r, dr, fill);
+  if (shOrdRoles.includes(me.role)) h = h.replace('<h2>🧾 Shift checklist</h2>', '<h2>🧾 Shift checklist</h2>'+shOrderHtml(d, dr, ['kitchen','cook','store','admin','opsmanager','prodmanager'].includes(me.role)));
   /* batter board (everyone) */
   const sIds = Object.keys(sites), bRows = sIds.map(k=>{ const b = shBatter(tm,k); return `<div class="row" style="margin:6px 0"><div class="grow"><b>${esc(sites[k].name)}</b></div>${b?`<span>Breakfast <b>${esc(String(b.bf))}</b> · Dinner <b>${esc(String(b.dn))}</b> kg</span>`:'<span class="badge red">Not entered</span>'}</div>`; }).join('');
   const tot = k => sIds.reduce((a,s)=>a+(+((shBatter(tm,s)||{})[k])||0),0);
@@ -4933,6 +4940,7 @@ function renderShift(){
   el.querySelectorAll('.sh_dq').forEach(c=>c.oninput=()=>dr.dQty[c.dataset.id] = c.value);
   el.querySelectorAll('.sh_dn2').forEach(c=>c.oninput=()=>dr.dNote[c.dataset.id] = c.value);
   el.querySelectorAll('[data-shi]').forEach(b=>b.onclick=()=>{ const [id,v] = b.dataset.shi.split(':'); dr.items[id] = v; renderShift(); });
+  el.querySelectorAll('.sh_o').forEach(c=>c.oninput=()=>{ dr.ord = dr.ord||{}; dr.ord[c.dataset.id] = c.value; }); const onn = $('sh_on'); if (onn) onn.oninput = ()=>dr.ordNote = onn.value;
   const bm = $('sh_bm'); if (bm) bm.oninput = ()=>dr.bm = bm.value;
   const bf = $('sh_bf'), dn = $('sh_dn'); if (bf) bf.oninput = ()=>dr.bf = bf.value; if (dn) dn.oninput = ()=>dr.dn = dn.value;
   el.querySelectorAll('[data-sh]').forEach(b=>b.onclick=()=>shAction(b.dataset.sh, d, tm, sid, r, dr));
@@ -4949,6 +4957,22 @@ function shEveningHtml(tm, sid, r, dr, fill){
       `<div class="sub">Food and raw material arrive 10:30–11:30 AM and the kitchen closes at 10:30 AM, so dinner items must be stored in the fridge.</div>`+shFridge().map(f=>`<label class="row" style="gap:10px;margin:6px 0"><input type="checkbox" class="sh_f" data-id="${f.id}" ${dr.fridge[f.id]?'checked':''} ${ro} style="width:auto"><span class="grow">${esc(f.name)} stored in fridge</span></label>`).join('')+`<button class="btn save" data-sh="fridge" ${ro}>Confirm fridge storage</button>`, false);
     return h;
 }
+function shOrderHtml(d, dr, fill){
+  const o = (orderData||{})[d], ro = fill?'':'disabled', late = !o && new Date().getHours()>=18; dr.ord = dr.ord || {};
+  if (o) return `<div class="card" style="border-color:#9fd3b8;background:#EEF8F2"><b>✅ Evening order placed</b><div class="sub">${cpArr(o.items).map(i=>esc(i.n)+(i.q?' — '+esc(i.q):'')).join(' · ')||'See photo'}${o.note?' · '+esc(o.note):''}</div><div class="sub">${esc(o.by||'')} · ${attT(o.ts)}</div>${o.photoKey?photoBox(o.photoKey,'',{ro:true}):''}</div>`;
+  return `<div class="card" style="border:2px solid ${late?'#d6453a':'#e8c26a'};background:${late?'#FDF1EF':'#FFF8E6'}"><b>🛒 Evening order — milk, curd, eggs, vegetables…</b><div class="sub" style="${late?'color:#a3261b;font-weight:700':''}">${late?'⏰ Not ordered yet — the alarm repeats every 15 minutes until you save this.':'To be ordered every evening by 6:00 PM. Saving this stops the alarm.'}</div>
+    ${shOrd().map(i=>`<div class="row" style="gap:6px;margin-top:6px"><div class="grow" style="font-weight:600">${esc(i.name)}</div><input class="sh_o" data-id="${i.id}" placeholder="qty / not needed" value="${esc(dr.ord[i.id]||'')}" ${ro} style="width:46%"></div>`).join('')}
+    <input id="sh_on" placeholder="Anything else (optional)" value="${esc(dr.ordNote||'')}" ${ro} style="margin-top:6px">${photoBox(draftCtx('dord'),'Add photo of order list / bill (optional)',{draft:'dord'})}
+    <button class="btn save" data-sh="order" ${ro}>✅ Order placed — stop alarm</button></div>`;
+}
+function orderBannerHtml(){
+  if (!me || !['kitchen','cook'].includes(me.role) || !shOrdOpen()) return '';
+  const c = remCfg().orderAlarm; if (!c || !c.on || shNow() < c.t) return '';
+  return `<button type="button" class="btn" data-go="shift" style="width:100%;margin:8px 0;background:linear-gradient(135deg,#ff6b6b,#d6453a);color:#fff;font-weight:800;font-size:16px;padding:14px">⏰ EVENING ORDER NOT PLACED<br><small style="font-weight:500">Milk · curd · eggs · vegetables · mint · coriander — tap to order</small></button>`;
+}
+let orderSlot = '';
+setInterval(()=>{ try{ if (!me || !['kitchen','cook'].includes(me.role) || !shOrdOpen()) return; const c = remCfg().orderAlarm; if (!c||!c.on) return; const n = shNow(); if (n < c.t || n > (c.until||'23:00')) return;
+  const mins = (+n.slice(0,2))*60+(+n.slice(3)), st = (+c.t.slice(0,2))*60+(+c.t.slice(3)), slot = todayKey()+':'+Math.floor((mins-st)/Math.max(5,c.every||15)); if (slot!==orderSlot){ orderSlot = slot; sirenLevel(2); toast('⏰ Evening order not placed yet'); } }catch(e){} }, 20000);
 function shDosaHtml(d, sid, r, dr, fill){
   const ro = !fill?'disabled':'', dz = r.dosa, items = shDosa(); dr.dItems = dr.dItems || {}; dr.dQty = dr.dQty || {}; dr.dNote = dr.dNote || {};
   return shStep(1,'🥞 Raw materials picked from kitchen', !!dz, dz ? items.map(i=>{ const x = (dz.items||{})[i.id]||{}; return `<div class="sub">${x.s==='ok'?'✔':'⚠'} ${esc(i.name)}${x.qty?' — '+esc(x.qty):''}${x.s==='short'?' — <b style="color:#a3261b">'+esc(x.note||'not picked / short')+'</b>':''}</div>`; }).join('')+`<div class="sub">${esc(dz.by||'')} · ${attT(dz.ts)}</div>` :
@@ -4959,6 +4983,8 @@ function shAction(a, d, tm, sid, r, dr){
   if (a==='bm'){ if (!dr.bm){ alert('Enter the transfer time.'); return; } db.ref(base+'/bm').set({ ts:now, transfer:dr.bm, by }).then(()=>ok('Bain marie recorded')); }
   else if (a==='tools'){ const t = shTools(), m = {}; t.forEach(x=>m[x.id] = !!dr.tools[x.id]); const miss = t.filter(x=>!m[x.id]); if (miss.length && !confirm(miss.map(x=>x.name).join(', ')+' — missing. Report as missing?')) return; db.ref(base).update({ tools:m, toolsMiss:miss.map(x=>x.name).join(', ')||null }).then(()=>ok('Saved')); }
   else if (a==='items'){ const it = shItems(sid), m = {}; for (const i of it){ const s = dr.items[i.id]; if (!s){ alert('Answer for: '+i.name); return; } m[i.id] = s==='ok' ? { s:'ok' } : { s:'short', note:(dr.notes[i.id]||'').trim() }; } const sh = it.filter(i=>m[i.id].s==='short').map(i=>i.name+(m[i.id].note?' ('+m[i.id].note+')':'')); db.ref(base).update({ items:m, shorts:sh.join('; ')||null }).then(()=>ok('Saved')); }
+  else if (a==='order'){ const o = {}, names = {}; shOrd().forEach(i=>{ const q = ((dr.ord||{})[i.id]||'').trim(); if (q) o[i.id] = { n:i.name, q }; }); const note = ((dr.ordNote||'')).trim(), hasPh = phCount(PHD.dord||'')>0; if (!Object.keys(o).length && !note && !hasPh){ alert('Enter the items ordered, or add a photo.'); return; }
+    db.ref(P+'dorder/'+d).set({ items:o, note:note||null, photoKey:usePh('dord'), by, ts:now }).then(()=>{ ok('Order saved — alarm stopped'); shSchedule(true); }); }
   else if (a==='dosa'){ const it = shDosa(), m = {}; for (const i of it){ const v = dr.dItems && dr.dItems[i.id]; if (!v){ alert('Answer for: '+i.name); return; } m[i.id] = v==='ok' ? { s:'ok', qty:((dr.dQty||{})[i.id]||'').trim()||null } : { s:'short', note:((dr.dNote||{})[i.id]||'').trim() }; } const sh = it.filter(i=>m[i.id].s==='short').map(i=>i.name+(m[i.id].note?' ('+m[i.id].note+')':'')); db.ref(base+'/dosa').set({ items:m, shorts:sh.join('; ')||null, ts:now, by }).then(()=>ok('Saved')); }
   else if (a==='submit'){ db.ref(base+'/submitted').set({ ts:now, by }).then(()=>ok('Sent to supervisor')); }
   else if (a==='sup_ok' || a==='sup_no'){ const u = $('sp_u').checked, hy = $('sp_h').checked, note = $('sp_n').value.trim(); if (a==='sup_ok' && !(u&&hy)){ alert('Tick both to approve, or use "Needs action".'); return; } if (a==='sup_no' && !note){ alert('Write what needs action.'); return; } db.ref(base+'/sup').set({ ok:a==='sup_ok', uniform:u, hygiene:hy, note, ts:now, by }).then(()=>ok(a==='sup_ok'?'Approved':'Sent back for action')); }
@@ -4973,21 +4999,21 @@ function mShiftLists(){ /* lists: items, tools, fridge, dosa */
   const adm = me.role==='admin', ro = adm?'':'disabled';
   const sec = (key, title, list, hasSite) => `<div class="card"><b>${title}</b>${list.map(x=>`<div class="row" style="gap:6px;margin-top:6px"><input class="ml_n" data-k="${key}" data-id="${x.id}" value="${esc(x.name)}" ${ro}>${hasSite?`<select class="ml_s" data-k="${key}" data-id="${x.id}" ${ro} style="width:130px"><option value="">All counters</option>${Object.entries(sites).map(([k,s])=>`<option value="${k}" ${x.site===k?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`:''}<button class="btn danger ml_rm" data-k="${key}" data-id="${x.id}" ${ro} style="padding:8px 10px">✕</button></div>`).join('')}<button class="btn sec ml_add" data-k="${key}" ${ro} style="margin-top:8px">+ Add</button></div>`;
   $('mBody').innerHTML = `${adm?'':'<div class="notice note" style="margin:0 0 8px">Only Admin can change these lists.</div>'}<div class="sub" style="margin-bottom:8px">Checklists counter staff see during their shift. Changes apply from the next screen refresh.</div>
-    ${sec('shiftItems','📦 Items preloaded from production (check on receipt)', shItems(null).length?shList('shiftItems',SHIFT_ITEMS_DEF,'i'):[], true)}${sec('shiftDosa','🥞 Dosa master — raw materials to pick from kitchen', shDosa(), false)}${sec('shiftTools','🥄 Spoons, ladles & tools', shTools(), false)}${sec('shiftFridge','🧊 Kept in fridge for dinner', shFridge(), false)}<button class="btn save" id="ml_save" ${ro}>Save lists</button>`;
-  const model = { shiftItems:shList('shiftItems',SHIFT_ITEMS_DEF,'i'), shiftDosa:shDosa(), shiftTools:shTools(), shiftFridge:shFridge() };
+    ${sec('shiftItems','📦 Items preloaded from production (check on receipt)', shItems(null).length?shList('shiftItems',SHIFT_ITEMS_DEF,'i'):[], true)}${sec('shiftOrder','🛒 Evening order items (kitchen)', shOrd(), false)}${sec('shiftDosa','🥞 Dosa master — raw materials to pick from kitchen', shDosa(), false)}${sec('shiftTools','🥄 Spoons, ladles & tools', shTools(), false)}${sec('shiftFridge','🧊 Kept in fridge for dinner', shFridge(), false)}<button class="btn save" id="ml_save" ${ro}>Save lists</button>`;
+  const model = { shiftItems:shList('shiftItems',SHIFT_ITEMS_DEF,'i'), shiftDosa:shDosa(), shiftOrder:shOrd(), shiftTools:shTools(), shiftFridge:shFridge() };
   const grab = ()=>{ document.querySelectorAll('.ml_n').forEach(i=>{ const x = model[i.dataset.k].find(y=>y.id===i.dataset.id); if (x) x.name = i.value; }); document.querySelectorAll('.ml_s').forEach(i=>{ const x = model[i.dataset.k].find(y=>y.id===i.dataset.id); if (x) x.site = i.value; }); };
   const redraw = ()=>{ settings = Object.assign({}, settings, Object.fromEntries(Object.entries(model).map(([k,l])=>[k, Object.fromEntries(l.map(x=>[x.id,{name:x.name,site:x.site||''}]))]))); mShiftLists(); };
   document.querySelectorAll('.ml_add').forEach(b=>b.onclick=()=>{ grab(); model[b.dataset.k].push({ id:'n'+Date.now().toString(36), name:'', site:'' }); redraw(); });
   document.querySelectorAll('.ml_rm').forEach(b=>b.onclick=()=>{ grab(); model[b.dataset.k] = model[b.dataset.k].filter(x=>x.id!==b.dataset.id); settings = Object.assign({}, settings); const l = model[b.dataset.k]; settings[b.dataset.k] = Object.fromEntries(l.map(x=>[x.id,{name:x.name,site:x.site||''}])); redrawKeep(model); });
-  function redrawKeep(m){ ['shiftItems','shiftDosa','shiftTools','shiftFridge'].forEach(k=>{ if (!settings[k]) settings[k] = Object.fromEntries(m[k].map(x=>[x.id,{name:x.name,site:x.site||''}])); }); mShiftLists(); }
+  function redrawKeep(m){ ['shiftItems','shiftDosa','shiftOrder','shiftTools','shiftFridge'].forEach(k=>{ if (!settings[k]) settings[k] = Object.fromEntries(m[k].map(x=>[x.id,{name:x.name,site:x.site||''}])); }); mShiftLists(); }
   const sv = $('ml_save'); if (sv) sv.onclick = ()=>{ grab(); const up = {}; Object.entries(model).forEach(([k,l])=>{ const o = {}; l.filter(x=>x.name.trim()).forEach(x=>o[x.id] = { name:x.name.trim(), site:x.site||'' }); up[k] = Object.keys(o).length ? o : null; }); db.ref(P+'settings').update(up).then(()=>toast('Lists saved')); };
 }
 function mReminders(){
   const adm = me.role==='admin', ro = adm?'':'disabled', cfg = remCfg();
   $('mBody').innerHTML = `<div class="card"><b>🔔 Daily reminders</b><div class="sub">Sent as phone alerts at these times. The batter reminder asks every counter to enter tomorrow's quantity; at the 6 PM time the kitchen gets the list and supervisors see which counters have not entered it.</div>${adm?'':'<div class="notice note" style="margin:8px 0">Only Admin can change these.</div>'}
-    ${Object.entries(cfg).map(([k,c])=>`<div class="card" style="margin-top:8px"><label class="row" style="gap:8px"><input type="checkbox" class="rm_on" data-k="${k}" ${c.on?'checked':''} ${ro} style="width:auto"><b class="grow">${esc(REM_NAMES[k]||k)}</b><input type="time" class="rm_t" data-k="${k}" value="${esc(c.t)}" ${ro} style="width:120px"></label><input class="rm_x" data-k="${k}" value="${esc(c.text)}" ${ro} style="margin-top:6px"><div class="sub">To: ${c.roles.map(r=>esc((ROLES[r]||{}).label||r)).join(', ')}</div></div>`).join('')}
+    ${Object.entries(cfg).map(([k,c])=>`<div class="card" style="margin-top:8px"><label class="row" style="gap:8px"><input type="checkbox" class="rm_on" data-k="${k}" ${c.on?'checked':''} ${ro} style="width:auto"><b class="grow">${esc(REM_NAMES[k]||k)}</b><input type="time" class="rm_t" data-k="${k}" value="${esc(c.t)}" ${ro} style="width:120px"></label>${c.every?`<div class="row" style="gap:6px;margin-top:6px"><span class="sub" style="margin:0">Repeat every</span><input type="number" min="5" class="rm_e" data-k="${k}" value="${c.every}" ${ro} style="width:70px"><span class="sub" style="margin:0">min until</span><input type="time" class="rm_u" data-k="${k}" value="${esc(c.until||'23:00')}" ${ro} style="width:110px"></div>`:''}<input class="rm_x" data-k="${k}" value="${esc(c.text)}" ${ro} style="margin-top:6px"><div class="sub">To: ${c.roles.map(r=>esc((ROLES[r]||{}).label||r)).join(', ')}</div></div>`).join('')}
     <button class="btn save" id="rm_save" ${ro}>Save reminders</button></div>`;
-  const sv = $('rm_save'); if (sv) sv.onclick = ()=>{ const o = {}; Object.keys(REM_DEF).forEach(k=>{ o[k] = { on:document.querySelector('.rm_on[data-k="'+k+'"]').checked, t:document.querySelector('.rm_t[data-k="'+k+'"]').value||REM_DEF[k].t, text:document.querySelector('.rm_x[data-k="'+k+'"]').value.trim()||REM_DEF[k].text }; }); db.ref(P+'settings/reminders').set(o).then(()=>toast('Reminders saved')); };
+  const sv = $('rm_save'); if (sv) sv.onclick = ()=>{ const o = {}; Object.keys(REM_DEF).forEach(k=>{ o[k] = { on:document.querySelector('.rm_on[data-k="'+k+'"]').checked, t:document.querySelector('.rm_t[data-k="'+k+'"]').value||REM_DEF[k].t, text:document.querySelector('.rm_x[data-k="'+k+'"]').value.trim()||REM_DEF[k].text }; const e = document.querySelector('.rm_e[data-k="'+k+'"]'), u = document.querySelector('.rm_u[data-k="'+k+'"]'); if (e) o[k].every = Math.max(5, +e.value||15); if (u) o[k].until = u.value||'23:00'; }); db.ref(P+'settings/reminders').set(o).then(()=>toast('Reminders saved')); };
 }
 /* closed-app fallback: phone alarms for my reminders (Cloud Functions send the live ones) */
 let shSchedAt = 0;
@@ -4998,11 +5024,13 @@ async function shSchedule(force){
     let old = []; try{ old = JSON.parse(store.getItem('prod_shids_'+me.id)||'[]'); }catch(e){} if (old.length) await LN.cancel({ notifications: old.map(id=>({id})) });
     const ids = [], notes = [], now = Date.now(), cfg = remCfg();
     Object.entries(cfg).forEach(([k,c])=>{ if (!c.on || !c.roles.includes(me.role) || c.kind==='batterCheck') return;
+      if (c.kind==='orderAlarm'){ [0,1].forEach(off=>{ const dk = dayKey(off); if (off===0 && !shOrdOpen()) return; const st = new Date(dk+'T'+c.t+':00').getTime(), en = new Date(dk+'T'+(c.until||'23:00')+':00').getTime(), step = Math.max(5,c.every||15)*60000;
+          for (let at=st, i=0; at<=en && i<24; at+=step, i++){ if (at<now+5000) continue; let hsh = 0; const key = k+dk+i; for (let q=0;q<key.length;q++) hsh = (hsh*31+key.charCodeAt(q))>>>0; const id = 300000000 + (hsh%1500000000); ids.push(id); notes.push({ id, title:c.title, body:c.text, schedule:{ at:new Date(at), allowWhileIdle:true }, channelId:'urgent', extra:{ rem:k } }); } }); return; }
       [0,1].forEach(off=>{ const dk = dayKey(off), at = new Date(dk+'T'+c.t+':00').getTime(); if (at<now+5000) return;
         if (c.kind==='batterAsk'){ const sid = me.siteId; if (sid && sid!=='all' && shBatter(dayKey(off+1), sid)) return; }
         let hsh = 0; const key = k+dk; for (let i=0;i<key.length;i++) hsh = (hsh*31+key.charCodeAt(i))>>>0; const id = 300000000 + (hsh%1500000000); ids.push(id);
         notes.push({ id, title:c.title, body:c.text, schedule:{ at:new Date(at), allowWhileIdle:true }, channelId:'urgent', extra:{ rem:k } }); }); });
-    if (notes.length) await LN.schedule({ notifications:notes }); store.setItem('prod_shids_'+me.id, JSON.stringify(ids));
+    if (notes.length) await LN.schedule({ notifications:notes.slice(0,60) }); store.setItem('prod_shids_'+me.id, JSON.stringify(ids));
   }catch(e){}
 }
 setInterval(()=>{ try{ shSchedule(); }catch(e){} }, 120000);

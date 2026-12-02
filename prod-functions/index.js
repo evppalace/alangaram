@@ -214,6 +214,7 @@ exports.onBatterWrite = onValueWritten(opt('/prod_batter/{date}/{site}'), async 
 });
 /* Daily reminders: runs every 5 minutes, fires each reminder once at its set time (Masters → Reminders) */
 const REM = {
+  orderAlarm: { t: '18:00', every: 15, until: '23:00', on: true, kind: 'orderAlarm', title: '🛒 ORDER NOW — milk, curd, eggs, vegetables, mint, coriander', text: "Place tomorrow's evening order, then enter the items (or a photo) in the app to stop this alarm.", roles: ['kitchen', 'cook'] },
   batterAsk: { t: '17:00', on: true, kind: 'batterAsk', title: "🥣 Tomorrow's batter", text: 'Enter the batter quantity you need tomorrow (breakfast + dinner). Due by 6:00 PM.', roles: ['counter', 'supervisor', 'dosamaster'] },
   batterCheck: { t: '18:00', on: true, kind: 'batterCheck', title: '🥣 Batter list for tomorrow', text: 'Batter quantities are in. Prepare and load in the morning vehicle.', roles: ['supervisor', 'admin', 'opsmanager', 'prodmanager', 'kitchen', 'cook'] },
   rawMat: { t: '19:00', on: true, kind: 'text', title: '📝 Raw materials', text: "Check tomorrow's raw material requirement and purchases before closing.", roles: ['store', 'kitchen', 'cook', 'prodmanager', 'opsmanager'] },
@@ -223,7 +224,24 @@ exports.reminderTick = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Asia
   const db = admin.database(), today = istDate(), tm = istTomorrow(), ist = new Date(Date.now() + 330 * 60000);
   const nowMin = ist.getUTCHours() * 60 + ist.getUTCMinutes();
   const [cfgS, sentS, sitesS, usersS, batS] = await Promise.all(['prod_settings/reminders', 'prod_settings/remSent/' + today, 'prod_sites', 'prod_users', 'prod_batter/' + tm].map(p => db.ref(p).once('value').then(s => s.val() || {})));
+  /* evening order alarm: every N minutes from the set time until the kitchen records the order */
+  {
+    const c = Object.assign({}, REM.orderAlarm, cfgS.orderAlarm || {});
+    if (c.on) {
+      const ord = (await db.ref('prod_dorder/' + today).once('value')).val();
+      const [h, m] = String(c.t).split(':').map(Number), [uh, um] = String(c.until || '23:00').split(':').map(Number), st = h * 60 + m, en = uh * 60 + um, step = Math.max(5, c.every || 15);
+      if (!ord && nowMin >= st && nowMin <= en) {
+        const slot = Math.floor((nowMin - st) / step);
+        if (sentS.orderSlot !== slot) {
+          await db.ref('prod_settings/remSent/' + today + '/orderSlot').set(slot);
+          await send(await tokensFor(v => c.roles.includes(v.role)), c.title, c.text, '', { type: 'order', loud: '1' });
+          if (slot === 3) await send(await tokensFor(v => ['admin', 'prodmanager', 'opsmanager'].includes(v.role)), '⚠ Evening order still not placed', 'Kitchen has not recorded milk / curd / eggs / vegetables order.', '', { type: 'order' });
+        }
+      }
+    }
+  }
   for (const [k, def] of Object.entries(REM)) {
+    if (k === 'orderAlarm') continue;
     const c = Object.assign({}, def, cfgS[k] || {}); if (!c.on || sentS[k]) continue;
     const [h, m] = String(c.t).split(':').map(Number), at = h * 60 + m;
     if (nowMin < at || nowMin > at + 14) continue;                    // fire within the 15 minutes after the set time
