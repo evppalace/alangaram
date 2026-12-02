@@ -537,6 +537,7 @@ details.more[open]>summary{margin-bottom:10px}
   <div class="page" id="p-attend"></div>
   <div class="page" id="p-shift"></div>
   <div class="page" id="p-cplan"></div>
+  <div class="page" id="p-poster"></div>
   <div class="page" id="p-chat"></div>
   <div class="page" id="p-dresc"></div>
 
@@ -1224,20 +1225,20 @@ const SETUP_PIN = "1234"; // works only until the first Admin user is created
 const P = 'prod_'; // all data of this module lives under prod_* in Firebase, separate from the old sales data
 
 const ROLES = {
-  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','chat'] },
-  opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','chat'] },
-  prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','chat'] },
+  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat'] },
+  opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
+  prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
   store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','req','issue','stock','purchase','prod','plan','attend','shift','cplan','chat'] },
   kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','prod','issue','meals','stock','plan','dishes','attend','shift','cplan','chat'] },
   cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','req','prod','issue','meals','dishes','attend','shift','cplan','chat'] },
   driver:      { label:'Driver',             desc:'Trips',                         tabs:['home','attend','dresc','chat'] },
-  supervisor:  { label:'Site Supervisor',    desc:'Trips & receiving, own counter, client escalations',tabs:['home','meals','dishes','client','attend','shift','cplan','chat'], site:true },
+  supervisor:  { label:'Site Supervisor',    desc:'Trips & receiving, own counter, client escalations',tabs:['home','meals','dishes','client','attend','shift','cplan','poster','chat'], site:true },
   aggregator:  { label:'Aggregator / Client', desc:'Live view, ratings, feedback, escalation', tabs:['agg','aglive','agrate','agesc','agrep','agcontact'], siteOpt:true },
   dosamaster:  { label:'Dosa Master',        desc:'Raw material pick-up check, own counter',tabs:['home','shift','attend','chat'], site:true },
   counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','meals','dishes','attend','shift','chat'], site:true }
 };
 const isPMrole = r => r==='prodmanager' || r==='opsmanager';
-const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
+const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
 const MEALS = ['breakfast','lunch','snacks','dinner'];
 const MEAL_ICON = {breakfast:'🌅', lunch:'🍛', snacks:'☕', dinner:'🌙'};
 const UNITS = ['kg','g','L','ml','nos','pack','box','bunch','pkt'];
@@ -1354,6 +1355,7 @@ function listenNow(){
   bind('recipes', v=>recipes=v);
   db.ref(P+'shift').limitToLast(7).on('value', x=>{ shiftData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cplan').limitToLast(14).on('value', x=>{ cplanData = x.val()||{}; renderAll(); }, ()=>{});
+  db.ref(P+'poster').limitToLast(10).on('value', x=>{ posterData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'dorder').limitToLast(7).on('value', x=>{ orderData = x.val()||{}; renderAll(); try{ shSchedule(true); }catch(e){} }, ()=>{});
   db.ref(P+'batter').limitToLast(7).on('value', x=>{ batterData = x.val()||{}; renderAll(); }, ()=>{});
   bind('ratings', v=>ratings=v);
@@ -1395,6 +1397,7 @@ function renderAll(){
   if (can('attend'))   renderAttend();
   if (can('shift'))    renderShift();
   if (can('cplan'))    renderCplan();
+  if (can('poster'))   renderPoster();
   if (can('dresc'))    renderDresc();
   try{ drvGate(); }catch(e){}
   if (can('chat'))     { renderChatList(); chatListen(); } else { try{ chatBadge(); }catch(e){} }
@@ -4539,6 +4542,11 @@ function attSignIn(){
   });
 }
 function attSignOut(){
+  if (!me || attBusy) return; const d0 = todayKey(), s0 = attOpen(attRec(d0,me.id)); if (!s0) return;
+  if (typeof posterNeeded==='function' && posterNeeded()){ posterAsk(()=>attSignOutDo()); return; }
+  attSignOutDo();
+}
+function attSignOutDo(){
   if (!me || attBusy) return; const d = todayKey(), rec = attRec(d,me.id), s = attOpen(rec); if (!s) return;
   if (!confirm('Sign out now?')) return; attBusy = true;
   attGetPos(loc=>{
@@ -5118,6 +5126,66 @@ function renderCplan(){
       const up = { meals, by:me.name, ts:Date.now() }; if (pub) up.pub = Date.now(); db.ref(P+'cplan/'+cpDate).update(up).then(()=>{ cpDraft = null; toast(pub?'Plan sent to kitchen staff':'Saved'); renderCplan(); }); };
     b('cp_pub').onclick = ()=>save(true); b('cp_save').onclick = ()=>save(false); b('cp_cancel').onclick = ()=>{ cpDraft = null; renderCplan(); };
   }
+}
+/* ============ SPECIAL MENU POSTER (supervisor requests at sign-out; admin / managers design & send via WhatsApp) ============ */
+let posterData = {}, posterTab = 'list';
+const PO_ST = { requested:['🟡 Requested','#8a5a00'], design:['🎨 In design','#2a4a9a'], sent:['✅ Poster sent','#1b7a4b'] };
+const poMgr = () => me && ['admin','opsmanager','prodmanager'].includes(me.role);
+const poSite = () => (me && me.siteId && me.siteId!=='all' && sites[me.siteId]) ? me.siteId : null;
+const poRec = (d,s) => ((posterData||{})[d]||{})[s] || null;
+function posterNeeded(){ return me && me.role==='supervisor' && poSite() && !poRec(dayKey(1), poSite()); }
+function posterAsk(next){
+  const sid = poSite(), tm = dayKey(1), plan = cplanData[tm], dishes = plan ? Object.values(plan.meals||{}).flatMap(m=>cpArr(m.cooks).flatMap(c=>cpArr(c.items).map(i=>i.n))).slice(0,12).join(', ') : '';
+  openSheet(`<h3>🖼️ Tomorrow's special menu poster</h3><div class="sub" style="margin-bottom:6px">Before you sign out, request the poster for tomorrow's counter TV (${tm}).</div>
+    <label>Special items / offer to show on the poster</label><textarea id="po_t" rows="4" placeholder="e.g. Special: Chicken Biriyani, Parupu Payasam. Combo ₹99…"></textarea>
+    ${dishes?`<button class="btn sec" id="po_fill" style="padding:7px 12px;margin-top:4px">Use tomorrow's cooking plan dishes</button>`:''}
+    <label>Note for the designer <span class="sub" style="display:inline">(optional)</span></label><input id="po_n" placeholder="Language, colours, price, timing…">
+    <button class="btn save" id="po_go">📨 Send request & sign out</button><button class="btn sec save" id="po_skip">Skip for now & sign out</button><button class="btn sec save" id="po_x">Cancel</button>`);
+  if ($('po_fill')) $('po_fill').onclick = ()=>{ $('po_t').value = dishes; };
+  $('po_x').onclick = closeSheet; $('po_skip').onclick = ()=>{ closeSheet(); next(); };
+  $('po_go').onclick = ()=>{ const t = $('po_t').value.trim(); if (!t){ alert('Write the special items for the poster, or tap Skip.'); return; }
+    db.ref(P+'poster/'+tm+'/'+sid+'/req').set({ items:t, note:$('po_n').value.trim()||null, by:me.name, ts:Date.now() }).then(()=>db.ref(P+'poster/'+tm+'/'+sid+'/status').set('requested')).then(()=>{ closeSheet(); toast('Poster request sent to the managers'); next(); }).catch(()=>alert('Could not send. Check the internet and try again.')); };
+}
+function posterCompress(file){
+  return new Promise((res,rej)=>{ const url = URL.createObjectURL(file), im = new Image(); im.onload = ()=>{ URL.revokeObjectURL(url); let max = 1400, q = .82;
+      const run = ()=>{ const sc = Math.min(1, max/Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width*sc); c.height = Math.round(im.height*sc); c.getContext('2d').drawImage(im,0,0,c.width,c.height); let d = c.toDataURL('image/jpeg',q); while (d.length>420000 && q>.4){ q -= .08; d = c.toDataURL('image/jpeg',q); } if (d.length>420000 && max>700){ max = Math.round(max*.8); return run(); } res(d); }; run(); };
+    im.onerror = ()=>rej(new Error('image')); im.src = url; });
+}
+function posterShow(key){
+  db.ref(P+'posters/'+key).once('value').then(s=>{ const x = s.val(); if (!x || !x.d){ toast('Poster not found'); return; }
+    const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;z-index:10001;background:#000;display:flex;align-items:center;justify-content:center'; o.innerHTML = `<img src="${x.d}" style="max-width:100%;max-height:100%;object-fit:contain"><div style="position:absolute;top:10px;right:12px;color:#fff;font:600 14px sans-serif;background:rgba(0,0,0,.5);padding:6px 12px;border-radius:20px">Tap to close</div>`; o.onclick = ()=>{ o.remove(); try{ screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); }catch(e){} }; document.body.appendChild(o); try{ screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(()=>{}); }catch(e){} }); }
+function posterCard(d, sid, r){
+  const st = PO_ST[r.status||'requested'] || PO_ST.requested, mgr = poMgr();
+  return `<div class="card"><div class="row"><div class="grow"><b>${esc((sites[sid]||{}).name||sid)}</b><div class="sub">For ${d} · requested by ${esc((r.req||{}).by||'')} ${attT((r.req||{}).ts)}</div></div><b style="color:${st[1]}">${st[0]}</b></div>
+    <div style="margin-top:6px;font-size:14px">${esc((r.req||{}).items||'')}</div>${(r.req||{}).note?`<div class="sub">Note: ${esc(r.req.note)}</div>`:''}
+    ${r.img?`<button class="btn sec" data-posh="${r.img}" style="width:100%;margin-top:8px">▶ Show poster on TV</button>`:''}
+    ${r.status==='sent'?`<div class="sub" style="margin-top:4px">Sent ${attT((r.sent||{}).ts)} by ${esc((r.sent||{}).by||'')}</div>`:''}
+    ${mgr?`<div class="two" style="margin-top:8px">${r.status!=='design'&&r.status!=='sent'?`<button class="btn sec" data-pos="design:${d}:${sid}" style="padding:8px">🎨 Start design</button>`:'<span></span>'}<label class="btn sec" style="margin:0;padding:8px;text-align:center">📎 Attach poster<input type="file" accept="image/*" hidden data-poimg="${d}:${sid}"></label></div>${r.status!=='sent'?`<button class="btn save" data-pos="sent:${d}:${sid}">✅ Poster sent on WhatsApp</button>`:''}<button class="btn sec" data-pos="wa:${d}:${sid}" style="width:100%;margin-top:6px;padding:8px">📋 Share request text</button>`:''}</div>`;
+}
+function renderPoster(){
+  const el = $('p-poster'); if (!el || !me) return;
+  if ($('sheet').classList.contains('show')) return;
+  const mgr = poMgr(), sid = poSite(), td = todayKey(), tm = dayKey(1);
+  let h = `<h2>🖼️ Special menu poster</h2>`;
+  if (!mgr && sid){ const r = poRec(tm,sid), t = poRec(td,sid); h += `<div class="sub" style="margin-bottom:8px">Request tomorrow's poster for the counter TV. You are also asked at sign-out.</div>`; 
+    h += t ? `<h2>Today</h2>${posterCard(td,sid,t)}` : ''; h += `<h2>Tomorrow</h2>` + (r ? posterCard(tm,sid,r) : `<div class="empty">Not requested yet.</div><button class="btn save" id="po_new">📨 Request tomorrow's poster</button>`); }
+  else if (!mgr){ h += '<div class="empty">No counter assigned to your login.</div>'; }
+  else {
+    const days = Object.keys(posterData).sort().reverse().slice(0,8); const pend = [];
+    days.forEach(d=>Object.entries(posterData[d]||{}).forEach(([s,r])=>{ if (r&&r.req) pend.push([d,s,r]); }));
+    const open = pend.filter(x=>x[2].status!=='sent').sort((a,b)=>a[0].localeCompare(b[0])), done = pend.filter(x=>x[2].status==='sent');
+    const missing = Object.keys(sites).filter(s=>!poRec(tm,s));
+    h += `<div class="sub" style="margin-bottom:8px">Requests from counter supervisors. Design the poster, send it on WhatsApp, then tap "Poster sent".</div>${missing.length?`<div class="notice note" style="margin:0 0 8px"><span>ℹ️</span><div>Not requested yet for ${tm}: ${missing.map(s=>esc(sites[s].name)).join(', ')}</div></div>`:''}`;
+    h += `<h2>To do (${open.length})</h2>${open.map(([d,s,r])=>posterCard(d,s,r)).join('')||'<div class="empty">Nothing pending.</div>'}<h2>Done</h2>${done.map(([d,s,r])=>posterCard(d,s,r)).join('')||'<div class="empty">None yet.</div>'}`; }
+  el.innerHTML = h;
+  if ($('po_new')) $('po_new').onclick = ()=>posterAsk(()=>{});
+  el.querySelectorAll('[data-posh]').forEach(b=>b.onclick=()=>posterShow(b.dataset.posh));
+  el.querySelectorAll('[data-pos]').forEach(b=>b.onclick=()=>{ const [a,d,s] = b.dataset.pos.split(':'), base = P+'poster/'+d+'/'+s, r = poRec(d,s)||{};
+    if (a==='design') db.ref(base).update({ status:'design', design:{ by:me.name, ts:Date.now() } }).then(()=>toast('Marked in design'));
+    else if (a==='sent') db.ref(base).update({ status:'sent', sent:{ by:me.name, ts:Date.now() } }).then(()=>toast('Marked as sent'));
+    else if (a==='wa') shareWhatsApp('*Poster request — '+((sites[s]||{}).name||s)+' — '+d+'*\n'+((r.req||{}).items||'')+((r.req||{}).note?'\nNote: '+r.req.note:'')); });
+  el.querySelectorAll('[data-poimg]').forEach(i=>i.onchange = ()=>{ const f = i.files[0]; if (!f) return; const [d,s] = i.dataset.poimg.split(':'); toast('Uploading poster…');
+    posterCompress(f).then(data=>{ const key = d+'_'+s; return db.ref(P+'posters/'+key).set({ d:data, by:me.name, ts:Date.now() }).then(()=>db.ref(P+'poster/'+d+'/'+s+'/img').set(key)); }).then(()=>toast('Poster attached')).catch(()=>toast('Could not upload the image')); });
 }
 /* Reports → Attendance */
 function attSections(R){

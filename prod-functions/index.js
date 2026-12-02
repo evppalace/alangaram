@@ -293,3 +293,17 @@ exports.absentCheck = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Asia/
     if (miss.length) await send(await tokensFor(v => HEADS.includes(v.role)), `⚠ ${miss.length} not signed in — ${sh.n || k} (${sh.s})`, miss.slice(0, 8).join(', ') + (miss.length > 8 ? ' +' + (miss.length - 8) : ''), '', { type: 'attendance', tab: 'attend', loud: '1' });
   }
 });
+
+/* Special-menu poster: supervisor request -> admin & heads; poster sent -> supervisor of that counter */
+exports.onPosterWrite = onValueWritten(opt('/prod_poster/{date}/{site}'), async ev => {
+  const a = ev.data.before.val() || {}, b = ev.data.after.val(); if (!b) return;
+  const nm = await siteName(ev.params.site);
+  if (b.req && !a.req) await send(await tokensFor(v => HEADS.includes(v.role)), `🖼️ Poster request — ${nm}`, `For ${ev.params.date}: ${(b.req.items || '').slice(0, 110)}`, '', { type: 'poster', loud: '1' });
+  if (b.status === 'sent' && a.status !== 'sent') await send(await tokensFor(v => v.role === 'supervisor' && (v.siteId === ev.params.site || v.siteId === 'all')), `✅ Poster ready — ${nm}`, `Special menu poster for ${ev.params.date} has been sent.`, '', { type: 'poster' });
+});
+/* 9 PM: requests still not sent */
+exports.posterPending = onSchedule({ schedule: '0 21 * * *', timeZone: 'Asia/Kolkata', region: REGION }, async () => {
+  const tm = istTomorrow(), p = (await admin.database().ref('prod_poster/' + tm).once('value')).val() || {};
+  const open = Object.entries(p).filter(([, r]) => r.req && r.status !== 'sent');
+  if (open.length) await send(await tokensFor(v => HEADS.includes(v.role)), `⏰ ${open.length} poster${open.length > 1 ? 's' : ''} not sent yet`, `For ${tm}. Design and send on WhatsApp.`, '', { type: 'poster', loud: '1' });
+});
