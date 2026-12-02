@@ -238,3 +238,9 @@ exports.reminderTick = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Asia
     } else await send(await tokensFor(v => c.roles.includes(v.role)), c.title, c.text, '', { type: 'reminder' });
   }
 });
+/* Cooking plan published/updated -> all kitchen staff */
+exports.onCplanWrite = onValueWritten(opt('/prod_cplan/{date}'), async ev => {
+  const a = ev.data.before.val() || {}, b = ev.data.after.val(); if (!b || !b.pub || b.pub === a.pub) return;
+  const meals = Object.keys(b.meals || {}), n = meals.reduce((s, m) => s + Object.values(b.meals[m].cooks || {}).reduce((x, c) => x + Object.values(c.items || {}).length, 0), 0);
+  await send(await tokensFor(v => ['admin', 'opsmanager', 'prodmanager', 'kitchen', 'cook', 'store'].includes(v.role) || v.role === 'supervisor'), `🍳 Cooking plan ${ev.params.date}${a.pub ? ' (updated)' : ''}`, `${meals.join(' + ')} · ${n} dishes · by ${b.by || 'office'}`, '', { type: 'cplan', loud: '1' });
+});
