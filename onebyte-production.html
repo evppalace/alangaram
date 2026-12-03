@@ -548,6 +548,7 @@ details.more[open]>summary{margin-bottom:10px}
   <div class="page" id="p-client"></div>
   <div class="page" id="p-agg"></div>
   <div class="page" id="p-aglive"></div>
+  <div class="page" id="p-agtaste"></div>
   <div class="page" id="p-agrate"></div>
   <div class="page" id="p-agesc"></div>
   <div class="page" id="p-agcontact"></div>
@@ -1238,12 +1239,12 @@ const ROLES = {
   cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','cplan','shift','req','prod','issue','meals','dishes','attend','chat'] },
   driver:      { label:'Driver',             desc:'Trips',                         tabs:['home','attend','dresc','chat'] },
   supervisor:  { label:'Site Supervisor',    desc:'Trips & receiving, own counter, client escalations',tabs:['home','shift','meals','dishes','client','attend','cplan','poster','chat'], site:true },
-  aggregator:  { label:'Aggregator / Client', desc:'Live view, ratings, feedback, escalation', tabs:['agg','aglive','agrate','agesc','agrep','agcontact'], siteOpt:true },
+  aggregator:  { label:'Aggregator / Client', desc:'Live view, ratings, feedback, escalation', tabs:['agg','aglive','agtaste','agrate','agesc','agrep','agcontact'], siteOpt:true },
   dosamaster:  { label:'Dosa Master',        desc:'Raw material pick-up check, own counter',tabs:['home','shift','attend','chat'], site:true },
   counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','shift','meals','dishes','attend','chat'], site:true }
 };
 const isPMrole = r => r==='prodmanager' || r==='opsmanager';
-const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
+const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
 const MEALS = ['breakfast','lunch','snacks','dinner'];
 const MEAL_ICON = {breakfast:'🌅', lunch:'🍛', snacks:'☕', dinner:'🌙'};
 const UNITS = ['kg','g','L','ml','nos','pack','box','bunch','pkt'];
@@ -1364,6 +1365,7 @@ function listenNow(){
   db.ref(P+'dorder').limitToLast(7).on('value', x=>{ orderData = x.val()||{}; renderAll(); try{ shSchedule(true); }catch(e){} }, ()=>{});
   db.ref(P+'batter').limitToLast(7).on('value', x=>{ batterData = x.val()||{}; renderAll(); }, ()=>{});
   bind('ratings', v=>ratings=v);
+  db.ref(P+'tasteqc').limitToLast(120).on('value', x=>{ tasteqc = x.val()||{}; renderAll(); }, ()=>{});
   bind('feedback', v=>feedbacks=v);
   bind('escalations', v=>escs=v);
   db.ref(P+'attendance').limitToLast(70).on('value', x=>{ attendance = x.val()||{}; __attLoaded = true; renderAll(); });
@@ -1392,6 +1394,7 @@ function renderAll(){
   if (can('client'))   renderClient();
   if (can('agg'))      renderAgg();
   if (can('aglive'))   renderAgLive();
+  if (can('agtaste'))  renderAgTaste();
   if (can('agrate'))   renderAgRate();
   if (can('agesc'))    renderAgEsc();
   if (can('agcontact')) renderAgContact();
@@ -3040,6 +3043,42 @@ function renderAgRate(){
   $('fb_type').onchange = ()=>fbDraft.type = $('fb_type').value; $('fb_site').onchange = ()=>fbDraft.siteId = $('fb_site').value; $('fb_text').oninput = ()=>fbDraft.text = $('fb_text').value;
   $('fb_send').onclick = ()=>{ const text = $('fb_text').value.trim(); if (!text){ alert('Please type your message.'); return; }
     db.ref(P+'feedback').push({ type:$('fb_type').value, siteId:$('fb_site').value||null, text, by:me.name, ts:Date.now(), status:'new', n:nextFb(), photoKey:usePh('fb') }).then(()=>{ fbDraft = {type:'feedback', siteId:'', text:''}; toast('Sent — we will reply soon'); renderAgRate(); }); };
+}
+
+/* ================= AGGREGATOR: TASTE QC (every meal) ================= */
+let tasteqc = {}, tqDate = todayKey(), tqDraft = {};
+const TQ_DIMS = [['taste','Taste'],['salt','Salt'],['spice','Spice'],['temp','Temperature'],['look','Look / freshness'],['qty','Portion']];
+function tqFails(r){ return TQ_DIMS.filter(([d])=>r[d] && r[d]<=2).map(([,l])=>l); }
+function renderAgTaste(){
+  const el = $('p-agtaste'); if (!el) return;
+  if (el.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { skippedRender = true; return; }
+  const meals = []; visibleSites().forEach(([k,s])=>(s.meals&&s.meals.length?s.meals:MEALS).forEach(m=>meals.push([k,s,m])));
+  meals.sort((a,b)=>MEALS.indexOf(a[2])-MEALS.indexOf(b[2]));
+  const done = meals.filter(([k,,m])=>tasteqc[tqDate+'_'+k+'_'+m]).length;
+  el.innerHTML = `<h2>👅 Taste QC — every meal</h2>
+  <div class="two"><div><label>Date</label><input id="tq_date" type="date" value="${tqDate}" max="${todayKey()}"></div><div class="sub" style="align-self:end">${done} of ${meals.length} meals checked</div></div>
+  ${meals.map(([k,s,m])=>{ const key = tqDate+'_'+k+'_'+m, saved = tasteqc[key], cur = Object.assign({}, saved&&saved.r||{}, tqDraft[key]||{});
+    return `<div class="card" data-key="${key}"><div class="row"><b class="grow">${logoImg(s,24)}${MEAL_ICON[m]||'🍽️'} ${esc(s.name)} — ${esc(m)}</b>${saved?`<span class="badge ${saved.pass?'':'amber'}">${saved.pass?'✔ passed':'✖ failed'}</span>`:'<span class="badge amber">pending</span>'}</div>
+      ${TQ_DIMS.map(([d,l])=>`<div class="rrow"><span>${l}</span>${stars('tq|'+key+'|'+d, cur[d]||0)}</div>`).join('')}
+      ${photoBox(draftCtx('tq_'+key),'Add photo (optional)',{draft:'tq_'+key})}
+      <label>Remarks (optional)</label><input class="tqc" data-key="${key}" value="${esc((tqDraft[key]&&tqDraft[key].comment!=null)?tqDraft[key].comment:(saved&&saved.comment||''))}" placeholder="e.g. sambar less salt, chutney sour">
+      <div class="sub">1–2 stars on any item = fail and an escalation is raised to the kitchen team automatically.</div>
+      <button class="btn save" data-tq="${key}">${saved?'Update':'Submit'} taste QC</button></div>`; }).join('') || '<div class="empty">No counters yet.</div>'}`;
+  $('tq_date').onchange = ()=>{ tqDate = $('tq_date').value || todayKey(); tqDraft = {}; renderAgTaste(); };
+  el.querySelectorAll('.stars').forEach(g=>{ if (!g.dataset.k.startsWith('tq|')) return; g.querySelectorAll('button').forEach(b=>b.onclick=()=>{ const [,key,d] = g.dataset.k.split('|'); tqDraft[key] = tqDraft[key]||{}; tqDraft[key][d] = +b.dataset.v; g.querySelectorAll('button').forEach(x=>x.classList.toggle('on', +x.dataset.v<=+b.dataset.v)); }); });
+  el.querySelectorAll('.tqc').forEach(i=>i.oninput=()=>{ tqDraft[i.dataset.key] = tqDraft[i.dataset.key]||{}; tqDraft[i.dataset.key].comment = i.value; });
+  el.querySelectorAll('[data-tq]').forEach(b=>b.onclick=()=>{ const key = b.dataset.tq, [date,siteId,meal] = key.split('_'); const saved = tasteqc[key]||{};
+    const r = Object.assign({}, saved.r||{}, tqDraft[key]||{}); const comment = (tqDraft[key]&&tqDraft[key].comment!=null)?tqDraft[key].comment:(saved.comment||''); delete r.comment;
+    if (TQ_DIMS.some(([d])=>!r[d])){ alert('Please rate all items (taste, salt, spice, temperature, look, portion).'); return; }
+    const fails = tqFails(r), pass = !fails.length, now = Date.now(), photoKey = usePh('tq_'+key) || saved.photoKey || null;
+    const rec = { date, siteId, meal, r, pass, fails, comment, by:me.name, ts:now, photoKey };
+    const done = ()=>{ delete tqDraft[key]; toast(pass?'Taste QC saved — passed':'Taste QC saved — escalation raised'); renderAgTaste(); };
+    db.ref(P+'tasteqc/'+key).set(rec).then(()=>{
+      if (pass || saved.escId){ done(); return; }
+      const n = Object.values(escs).reduce((a,e)=>Math.max(a,e.n||0),0)+1, sev = fails.length>=3 ? 'high' : 'medium', sn = (sites[siteId]||{}).name||siteId;
+      const ref = db.ref(P+'escalations').push({ n, siteId, meal, cat:'Food quality / taste', sev, src:'tasteqc', text:'Taste QC failed ('+sn+' '+meal+'): '+fails.join(', ')+(comment?' — '+comment:''), by:me.name, byRole:me.role, ts:now, upd:now, status:'open', level:1, due: now+slaHrs(sev)*3600000, photoKey });
+      return db.ref(P+'tasteqc/'+key+'/escId').set(ref.key).then(done);
+    }); });
 }
 
 /* ================= AGGREGATOR: ESCALATE ================= */
