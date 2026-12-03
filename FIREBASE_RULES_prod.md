@@ -21,6 +21,7 @@ Step 2 - Add this block to the rules (it now includes the aggregator, photo and 
     "prod_recipes":     { ".read": "auth != null", ".write": "auth != null" },
     "prod_trips":       { ".read": "auth != null", ".write": "auth != null" },
     "prod_ratings":     { ".read": "auth != null", ".write": "auth != null" },
+    "prod_cyl":         { ".read": "auth != null", ".write": "auth != null" },
     "prod_tasteqc":     { ".read": "auth != null", ".write": "auth != null" },
     "prod_feedback":    { ".read": "auth != null", ".write": "auth != null" },
     "prod_escalations": { ".read": "auth != null", ".write": "auth != null" },
