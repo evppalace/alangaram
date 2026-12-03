@@ -1377,9 +1377,26 @@ function stockOf(itemId){
   let t = 0; Object.values(ledger).forEach(e=>{ if (e.itemId===itemId) t += (e.qty||0); });
   return t;
 }
+/* Cooking start time = kitchen/cook staff's first sign-in of the day (auto-stamped on their device) */
+const cookAutoDone = new Set();
+function kitchenSignIn(d){ const r = me && attRec(d||todayKey(), me.id); const seg = r && Object.values(r.segs||{}).filter(x=>x&&x.i).sort((a,b)=>a.i-b.i)[0]; return seg ? seg.i : 0; }
+function cookAutoStart(){
+  try{
+    if (!me || !['kitchen','cook'].includes(me.role)) return;
+    const d = todayKey(), t0 = kitchenSignIn(d); if (!t0) return;
+    const pm = (cplanData&&cplanData[d]&&cplanData[d].meals) ? Object.keys(cplanData[d].meals) : [];
+    const meals = (pm.length ? pm : ['breakfast','lunch']).filter(m=>MEALS.includes(m));
+    Object.entries(sites).forEach(([k,st])=>{ if (st.active===false) return;
+      meals.forEach(m=>{ if (st.meals&&st.meals.length&&!st.meals.includes(m)) return;
+        const sid = sidOf(d,k,m), key = sid+'|'+me.id, ss = (sessions||{})[sid];
+        if (cookAutoDone.has(key) || T(ss,'cookStart') || T(ss,'prodDone')) return; cookAutoDone.add(key);
+        stampT(sid,'cookStart',{ ts:t0, auto:true }).catch(()=>cookAutoDone.delete(key)); }); });
+  }catch(e){}
+}
 function renderAll(){
   try{ const w = $('who'); if (w && me && me.id!=='setup'){ const a = w.querySelector('.avt'), ph = (users[me.id]||{}).photo||''; if (!a || (a.tagName==='IMG') !== !!ph || (ph && a.getAttribute('src')!==ph)) buildNav(); } }catch(e){}
   if (!me) return;
+  cookAutoStart();
   if (can('home'))     renderHome();
   if (can('stock'))    renderStock();
   if (can('purchase')) renderPurchase();
@@ -3914,7 +3931,7 @@ document.addEventListener('click', e=>{
   if (act==='start'){
     if (!(w.pl&&w.pl.ts) && !confirm('The Production Manager has not sent the plan yet.\nStart cooking anyway?')) return;
     if (!(w.iss.n>0) && !confirm('No raw material has been issued for this meal yet.\nStart cooking anyway?')) return;
-    b.disabled = true; stampT(sid,'cookStart').then(()=>{ toast('🍳 Cooking started'); renderAll(); }); return;
+    b.disabled = true; stampT(sid,'cookStart',kitchenSignIn()?{ts:kitchenSignIn()}:null).then(()=>{ toast('🍳 Cooking started'); renderAll(); }); return;
   }
   if (act==='packed' || act==='loaded'){ b.disabled = true; stampT(sid,act).then(()=>{ toast(act==='packed'?'📦 Packed':'🚛 Loaded'); renderAll(); }); return; }
   if (act==='done'){
