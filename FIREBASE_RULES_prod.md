@@ -1,3 +1,30 @@
+# OneByte Production — secure login & database rules
+
+**Current method (recommended).** Staff sign in through a server function (`appLogin`) that checks the password and gives
+the phone a Firebase sign-in tag with the person's role. Passwords live in a private vault (`prod_cred`, admin-only).
+The rules are applied by a script that only touches the `prod_*` rules and keeps every other app's rules.
+
+## One-time setup (Google Cloud Shell, project evp-crm)
+1. Allow the function to create sign-in tags (once):
+   ```
+   PN=$(gcloud projects describe evp-crm --format='value(projectNumber)')
+   gcloud projects add-iam-policy-binding evp-crm --member="serviceAccount:$PN-compute@developer.gserviceaccount.com" --role="roles/iam.serviceAccountTokenCreator"
+   ```
+2. Redeploy functions: `cd ~/alangaram && git fetch origin && git reset --hard origin/main && cd prod-functions && npm install && npx firebase-tools deploy --only functions --project evp-crm`
+3. Install the new app on every phone; everyone logs in once. Admin: Users → "Move all passwords to the vault".
+4. Check Users page shows "🔒 Secure login is ON" for the admin.
+5. Rules (after everyone has the new app): `cd ~/alangaram/prod-functions && node apply-rules.js apply --dry` (preview), then `node apply-rules.js apply`.
+6. Undo any time: `node apply-rules.js restore ~/rules-backup-<time>.json` (the file name is printed by `apply`).
+
+## What the rules enforce
+- Only people logged in through the secure login (and still in the users list) can read/write `prod_*`.
+- Clients/aggregators cannot see payments, counter stock, attendance, faces, chat, roster.
+- `prod_users`: only the admin can add/edit/remove users or change roles (everyone can change their own photo).
+- `prod_cred` (passwords): admin only.  `prod_settings/payLimit`: admin only.
+- `prod_pay`: anyone staff can create their own request; only Admin / Production / Operations / Purchase managers can pay or reject; above the limit, salary and advances: Admin only (checked in the database itself, not only in the app).
+
+---
+## Old method (anonymous device login, kept for reference)
 # Firebase rules for the OneByte Production app (prod_* paths)
 
 Project: evp-crm  ->  Realtime Database  ->  Rules

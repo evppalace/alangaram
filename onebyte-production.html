@@ -1268,7 +1268,19 @@ const store = (function(){ try{ localStorage.setItem('_t','1'); localStorage.rem
 firebase.initializeApp(FIREBASE_CONFIG);
 const db = firebase.database();
 /* device sign-in (anonymous) so Firebase rules can block outsiders; staff login is still username + password */
-const authReady = (firebase.auth ? firebase.auth().signInAnonymously() : Promise.resolve()).catch(e=>console.warn('anon auth',e&&e.message));
+let SECURE = false, creds = {};
+const FN_LOGIN = 'https://asia-southeast1-evp-crm.cloudfunctions.net/appLogin';
+/* Secure login: the server checks the username + password and returns a Firebase sign-in tag carrying the person's role, so database rules can tell who is who. Falls back to the old device-level login only if the server is unreachable. */
+const authReady = new Promise(res=>{ try{ const un = firebase.auth().onAuthStateChanged(u=>{ try{ un(); }catch(e){} res(u||null); }); }catch(e){ res(null); } });
+const pwOf = (id,u) => creds[id]!=null ? creds[id] : ((u&&(u.password||u.pin))||'');
+/* save a user record; with secure login the password goes to the private vault (prod_cred), never into prod_users */
+function userSave(ref, rec, pw){ const id = ref.key; if (SECURE){ delete rec.password; return Promise.all([ref.set(rec), db.ref(P+'cred/'+id).set(pw)]); } rec.password = pw; return ref.set(rec); }
+function secureLogin(uname, pw, mode){
+  return fetch(FN_LOGIN, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ data:{ u:uname, p:pw, mode } }) }).then(r=>r.json().catch(()=>null)).then(j=>{
+    if (j && j.result && j.result.token) return j.result;
+    const st = j && j.error && j.error.status; if (st==='PERMISSION_DENIED' || st==='RESOURCE_EXHAUSTED' || st==='INVALID_ARGUMENT'){ const e = new Error((j.error&&j.error.message)||'denied'); e.denied = true; throw e; }
+    throw new Error('unavailable'); });
+}
 let me = null;
 let users = {}, sites = {}, items = {}, basins = {}, ledger = {}, notices = {}, sessions = {}, settings = {}, recipes = {};
 let aggs = {};
@@ -1293,10 +1305,20 @@ function isAdmin(){ return me && me.role==='admin'; }
 let loginMode = 'staff';
 function setLoginMode(m){ loginMode = m; $('lgStaff').classList.toggle('on', m==='staff'); $('lgClient').classList.toggle('on', m==='client'); $('lgHint').textContent = m==='client' ? 'For the client / food-service aggregator — view live status, rate, escalate' : ''; $('unlockBtn').textContent = m==='client' ? 'Open client portal' : 'Login'; $('pinErr').textContent=''; const ib=document.querySelector('#lock .internal'); if (ib) ib.style.display = m==='client' ? 'none' : ''; }
 let loginFails = 0, loginLockUntil = 0;
+function loginFail(){ if (++loginFails>=5){ loginFails = 0; loginLockUntil = Date.now()+60000; } $('pinErr').textContent = loginMode==='client' ? 'Wrong client username or password' : 'Wrong username or password (client users: use the Client tab)'; $('pin').value=''; }
+function loginDone(m, secure){ loginFails = 0; SECURE = !!secure; if (!secure) m.legacy = true; me = m; try{ store.setItem('prod_user', JSON.stringify(m)); }catch(e){} enter(); }
 function login(){
   if (Date.now() < loginLockUntil){ $('pinErr').textContent = 'Too many wrong tries. Wait '+Math.ceil((loginLockUntil-Date.now())/1000)+' seconds.'; return; }
   const uname = ($('uname').value||'').trim().toLowerCase(), entered = $('pin').value.trim();
-  authReady.then(()=>db.ref(P+'users').once('value')).then(snap=>{
+  $('pinErr').textContent = '';
+  secureLogin(uname, entered, loginMode).then(r=>firebase.auth().signInWithCustomToken(r.token).then(()=>loginDone(r.user, true)), err=>{
+    if (err && err.denied){ if (err.message && /Too many/i.test(err.message)) $('pinErr').textContent = err.message; else loginFail(); return; }
+    legacyLogin(uname, entered);
+  }).catch(()=>{ $('pinErr').textContent = 'Could not sign in — try again'; });
+}
+/* old login (only used while the secure login service is not deployed / reachable) */
+function legacyLogin(uname, entered){
+  (firebase.auth().currentUser ? Promise.resolve() : firebase.auth().signInAnonymously()).catch(e=>console.warn('anon auth',e&&e.message)).then(()=>db.ref(P+'users').once('value')).then(snap=>{
     const u = snap.val() || {};
     let m = null;
     Object.entries(u).forEach(([id,x])=>{
@@ -1305,11 +1327,10 @@ function login(){
       if (pw===entered && ((x.username||'').toLowerCase()===uname || !x.username) && ((loginMode==='client') === (x.role==='aggregator'))) m = Object.assign({id},x);
     });
     if (!m && loginMode==='staff' && Object.keys(u).length===0 && entered===SETUP_PIN && (!uname || uname==='admin')) m = { id:'setup', name:'Setup Admin', role:'admin', siteId:'all' };
-    if (m){ loginFails = 0; me = m; try{ store.setItem('prod_user', JSON.stringify(m)); }catch(e){} enter(); }
-    else { if (++loginFails>=5){ loginFails = 0; loginLockUntil = Date.now()+60000; } $('pinErr').textContent = loginMode==='client' ? 'Wrong client username or password' : 'Wrong username or password (client users: use the Client tab)'; $('pin').value=''; }
+    if (m) loginDone(m, false); else loginFail();
   }).catch(()=>{ $('pinErr').textContent = 'No internet — try again'; });
 }
-function logout(){ try{ store.removeItem('prod_user'); }catch(e){} location.reload(); }
+function logout(){ try{ store.removeItem('prod_user'); }catch(e){} let o = null; try{ o = firebase.auth().signOut(); }catch(e){} Promise.resolve(o).catch(()=>{}).then(()=>location.reload()); }
 $('unlockBtn').onclick = login; $('lgStaff').onclick = ()=>setLoginMode('staff'); $('lgClient').onclick = ()=>setLoginMode('client');
 $('uname').addEventListener('keydown', e=>{ if(e.key==='Enter') $('pin').focus(); });
 $('pin').addEventListener('keydown', e=>{ if(e.key==='Enter') login(); });
@@ -1353,12 +1374,13 @@ function listenNow(){
   bind('users',  v=>{ users=v;
     if (me && me.id!=='setup' && users[me.id]){
       const u = users[me.id];
-      me = Object.assign({id:me.id}, u);
+      me = Object.assign({id:me.id, legacy:me.legacy}, u);
       try{ store.setItem('prod_user', JSON.stringify(me)); }catch(e){}
       if (tabsFor().join(',')!==navKey){ const a=document.querySelector('.page.active'); buildNav(a && a.id.slice(2)); }
     }
   });
   bind('sites',  v=>sites=v);
+  if (SECURE && me.role==='admin') db.ref(P+'cred').on('value', x=>{ creds = x.val()||{}; renderAll(); }, ()=>{});
   bind('aggs',   v=>aggs=v);
   bind('items',  v=>items=v);
   bind('basins', v=>basins=v);
@@ -2693,7 +2715,7 @@ const STARTER_USERS = [
 function genPw(){ const w=['Kitchen','Spice','Idli','Sambar','Rasam','Pongal','Vada','Dosa'][Math.floor(Math.random()*8)]; return w+'@'+(1000+Math.floor(Math.random()*9000)); }
 function credsText(){
   return '*OneByte Production — logins*\nApp: https://evppalace.github.io/alangaram/onebyte-production.html\n\n' +
-    Object.values(users).map(u=>`${u.name} (${(ROLES[u.role]||{}).label||u.role}${ROLES[u.role]&&ROLES[u.role].site&&sites[u.siteId]?' – '+sites[u.siteId].name:''})\nUsername: ${u.username||'—'}\nPassword: ${u.password||u.pin||'—'}`).join('\n\n') +
+    Object.entries(users).map(([uid,u])=>`${u.name} (${(ROLES[u.role]||{}).label||u.role}${ROLES[u.role]&&ROLES[u.role].site&&sites[u.siteId]?' – '+sites[u.siteId].name:''})\nUsername: ${u.username||'—'}\nPassword: ${pwOf(uid,u)||'—'}`).join('\n\n') +
     '\n\nInternal use only. Do not share. Change your password after first login.';
 }
 function renderUsers(){
@@ -2701,24 +2723,27 @@ function renderUsers(){
   if (el.querySelector('input:focus, select:focus')) return;
   const rows = Object.entries(users);
   el.innerHTML = `<div class="sub" style="margin-bottom:10px">Each person logs in with their own username and password. Counter Staff and Site Supervisors are locked to one counter.</div>
+    ${isAdmin()?`<div class="card" style="border-left:4px solid ${SECURE?'var(--green)':'#b3261e'}"><b>${SECURE?'🔒 Secure login is ON':'⚠ Secure login is OFF'}</b><div class="sub">${SECURE?'Passwords are kept in a private vault that only you can read.'+(Object.values(users).some(u=>u&&(u.password||u.pin))?' Some passwords are still stored the old way.':''):'The secure login service is not reachable, so this session used the old login. Redeploy the functions and sign in again.'}</div>${SECURE&&Object.values(users).some(u=>u&&(u.password||u.pin))?'<button class="btn" id="secPw" style="margin-top:6px">🔒 Move all passwords to the vault</button>':''}</div>`:''}
     <button class="btn save" id="addUser" style="margin:0 0 8px">+ Add user</button>
     <button class="btn" id="starterUsers" style="margin:0 0 8px;background:var(--ok-soft);color:var(--brand)">⚡ Create starter team logins</button>
     <button class="btn" id="credSheet" style="margin:0 0 12px;background:#eef2ee;color:#222">📋 Login list — share / print</button><div id="uf"></div>` +
     (rows.length ? rows.map(([id,u])=>`<div class="card">${avatarHtml(u,id,34)}<b>${esc(u.name)}</b><span class="tag">${esc((ROLES[u.role]||{}).label||u.role)}</span>
-      <div class="sub">👤 <b>${esc(u.username||'(no username)')}</b> · 🔑 <b>${esc(u.password||u.pin||'')}</b></div>
+      <div class="sub">👤 <b>${esc(u.username||'(no username)')}</b> · 🔑 <b>${esc(pwOf(id,u))}</b></div>
       <div class="sub">${u.role==='admin'||(u.perms&&u.perms.reports)?'📄 Reports · ':''}${ROLES[u.role]&&ROLES[u.role].site ? esc((sites[u.siteId]||{}).name||'— no counter —') : 'All counters'}</div>
       <div class="actions"><button data-e="${id}">Edit</button><button class="danger" data-d="${id}">Delete</button></div></div>`).join('') : '<div class="empty">No users yet. Tap “Create starter team logins”, or sign in as admin / 1234 and add your own.</div>');
   $('addUser').onclick = ()=>userForm(null);
+  const sp = $('secPw'); if (sp) sp.onclick = ()=>{ if (!confirm('Move every password out of the users list into the private vault?')) return; const cu = {}, up = {}; Object.entries(users).forEach(([id,u])=>{ const pw = u&&(u.password||u.pin); if (pw){ cu[id] = pw; up[id+'/password'] = null; up[id+'/pin'] = null; } });
+    db.ref(P+'cred').update(cu).then(()=>db.ref(P+'users').update(up)).then(()=>toast('🔒 Passwords moved to the vault')).catch(()=>alert('Could not move — check the internet.')); };
   $('starterUsers').onclick = ()=>{
     const have = new Set(Object.values(users).map(x=>(x.username||'').toLowerCase()));
     const find = k=>{ const ks=[].concat(k); for (const q of ks){ const f=Object.entries(sites).find(([i,x])=>(x.name||'').toLowerCase().includes(q)); if (f) return f; } return null; };
     const add = STARTER_USERS.filter(x=>!have.has(x.username));
     if (!add.length){ toast('Starter logins already exist'); return; }
     if (!confirm('Create '+add.length+' logins? Change the passwords afterwards.')) return;
-    const upd = {};
+    const upd = {}, cu = {};
     add.forEach(x=>{ const k = db.ref(P+'users').push().key; const st = x.site ? find(x.site) : null;
-      upd[k] = { name:x.name, username:x.username, password:x.password, role:x.role, siteId: st?st[0]:'all', perms:{ reports: x.role==='admin' || !!x.rep } }; });
-    db.ref(P+'users').update(upd).then(()=>toast('Logins created'));
+      upd[k] = { name:x.name, username:x.username, role:x.role, siteId: st?st[0]:'all', perms:{ reports: x.role==='admin' || !!x.rep } }; if (SECURE) cu[k] = x.password; else upd[k].password = x.password; });
+    Promise.all([db.ref(P+'users').update(upd), SECURE ? db.ref(P+'cred').update(cu) : Promise.resolve()]).then(()=>toast('Logins created'));
   };
   $('credSheet').onclick = ()=>{
     const t = credsText();
@@ -2732,7 +2757,7 @@ function renderUsers(){
   el.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{
     const u = users[b.dataset.d];
     if (u.role==='admin' && Object.values(users).filter(x=>x.role==='admin').length===1){ alert('You cannot delete the only Admin.'); return; }
-    if (confirm('Delete login for '+u.name+'?')) db.ref(P+'users/'+b.dataset.d).remove();
+    if (confirm('Delete login for '+u.name+'?')) { db.ref(P+'users/'+b.dataset.d).remove(); db.ref(P+'cred/'+b.dataset.d).remove(); }
   });
 }
 let uPhoto;
@@ -2742,7 +2767,7 @@ function userForm(id){
     <div class="row" style="gap:10px;margin-bottom:6px"><span id="u_pv">${avatarHtml(u,id||'new',52)}</span><label class="btn sec" style="margin:0;padding:8px 12px">📷 Profile photo<input type="file" id="u_photo" accept="image/*" hidden></label><button type="button" id="u_photoRm" class="btn sec" style="margin:0;padding:8px 12px">Remove</button></div>
     <label>Name</label><input id="u_name" value="${esc(u.name)}" placeholder="e.g. Ravi">
     <label>Username (no spaces, unique)</label><input id="u_user" autocapitalize="none" value="${esc(u.username||'')}" placeholder="e.g. ravi.store">
-    <label>Password (min 4 characters)</label><div style="display:flex;gap:6px"><input id="u_pass" value="${esc(u.password||u.pin||'')}"><button type="button" id="u_gen" style="white-space:nowrap">Generate</button></div>
+    <label>Password (min 4 characters)</label><div style="display:flex;gap:6px"><input id="u_pass" value="${esc(pwOf(id,u))}"><button type="button" id="u_gen" style="white-space:nowrap">Generate</button></div>
     <label>Role</label><select id="u_role">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}" ${u.role===k?'selected':''}>${r.label} — ${r.desc}</option>`).join('')}</select>
     <div id="u_repWrap"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="u_rep" ${u.perms&&u.perms.reports?'checked':''} style="width:auto"> Can view &amp; share reports</label><div class="sub">Admin always has access.</div></div>
     <div id="u_shiftWrap"><label>Shift (for late check)</label><select id="u_shift"><option value="">— none —</option>${Object.entries(attShifts()).map(([k,x])=>`<option value="${k}" ${u.shift===k?'selected':''}>${esc(x.n||k)} · ${x.s}–${x.e}</option>`).join('')}</select></div>
@@ -2762,7 +2787,7 @@ function userForm(id){
     if (ROLES[role].site && !siteId){ alert('Pick a counter for this role.'); return; }
     if (Object.entries(users).some(([k,x])=>(x.username||'').toLowerCase()===username && k!==id)){ alert('That username is already used.'); return; }
     const ref = id ? db.ref(P+'users/'+id) : db.ref(P+'users').push();
-    ref.set({ photo: (uPhoto!==undefined ? uPhoto : (id&&users[id]&&users[id].photo)) || null, name, username, password, role, siteId, aggId: role==='aggregator' ? ($('u_agg').value||null) : null, shift:$('u_shift').value||null, perms:{ reports: role==='admin' || $('u_rep').checked } }).then(()=>{
+    userSave(ref, { photo: (uPhoto!==undefined ? uPhoto : (id&&users[id]&&users[id].photo)) || null, name, username, role, siteId, aggId: role==='aggregator' ? ($('u_agg').value||null) : null, shift:$('u_shift').value||null, perms:{ reports: role==='admin' || $('u_rep').checked } }, password).then(()=>{
       toast('Saved'); $('uf').innerHTML='';
       if (me.id==='setup' && role==='admin') toast('Admin created — setup login is now disabled');
     });
@@ -4580,7 +4605,7 @@ function mAggs(){
     ${rows.map(([id,a])=>{ const cs = Object.entries(sites).filter(([,x])=>x.aggId===id), us = Object.entries(users).filter(([,u])=>u.role==='aggregator' && u.aggId===id);
       return `<div class="card"><div class="row" style="gap:10px">${logoImg(a,42)}<div class="grow"><b style="font-size:17px">${esc(a.name)}</b><div class="sub">${cs.length} compan${cs.length===1?'y':'ies'} · ${us.length} login${us.length===1?'':'s'}</div></div></div>
         ${cs.map(([sid,x])=>`<div class="row" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line);gap:10px">${logoImg(x,34)}<div class="grow"><b>${esc(x.name)}</b><div class="sub">${esc(x.location||'No location')} · ${(x.meals||[]).map(esc).join(', ')||'—'}</div></div><button class="btn sec" data-ce="${sid}" style="padding:7px 11px;font-size:12.5px">Edit</button></div>`).join('')}
-        ${us.map(([uid,u])=>`<div class="sub" style="margin-top:8px">👤 <b>${esc(u.username)}</b> · 🔑 <b>${esc(u.password||'')}</b>${u.siteId&&u.siteId!=='all'&&sites[u.siteId]?' · only '+esc(sites[u.siteId].name):''}</div>`).join('')}
+        ${us.map(([uid,u])=>`<div class="sub" style="margin-top:8px">👤 <b>${esc(u.username)}</b> · 🔑 <b>${esc(pwOf(uid,u))}</b>${u.siteId&&u.siteId!=='all'&&sites[u.siteId]?' · only '+esc(sites[u.siteId].name):''}</div>`).join('')}
         <div class="actions" style="margin-top:10px"><button data-addco="${id}">+ Company</button><button data-addlg="${id}">+ Login</button><button data-ae="${id}">Edit</button><button class="danger" data-ad="${id}">Delete</button></div></div>`; }).join('') || '<div class="empty">No aggregators yet. Tap “Add aggregator”, or the ⚡ setup button above.</div>'}
     ${orphan.length ? `<div class="card"><b>Companies without an aggregator</b>${orphan.map(([sid,x])=>`<div class="row" style="margin-top:8px;gap:10px">${logoImg(x,30)}<div class="grow"><b>${esc(x.name)}</b></div><button class="btn sec" data-ce="${sid}" style="padding:7px 11px;font-size:12.5px">Assign</button></div>`).join('')}</div>` : ''}`;
   const B = $('mBody');
@@ -4592,7 +4617,7 @@ function mAggs(){
   B.querySelectorAll('[data-addlg]').forEach(b=>b.onclick=()=>aggLoginForm(b.dataset.addlg));
   B.querySelectorAll('[data-ad]').forEach(b=>b.onclick=()=>{ const id = b.dataset.ad, n = Object.values(sites).filter(x=>x.aggId===id).length;
     if (n){ alert('Move or delete its '+n+' compan'+(n===1?'y':'ies')+' first (Edit company → change aggregator).'); return; }
-    if (confirm('Delete aggregator '+aggs[id].name+'? Its logins will stop working.')){ db.ref(P+'aggs/'+id).remove(); Object.entries(users).filter(([,u])=>u.role==='aggregator'&&u.aggId===id).forEach(([uid])=>db.ref(P+'users/'+uid).remove()); } });
+    if (confirm('Delete aggregator '+aggs[id].name+'? Its logins will stop working.')){ db.ref(P+'aggs/'+id).remove(); Object.entries(users).filter(([,u])=>u.role==='aggregator'&&u.aggId===id).forEach(([uid])=>{ db.ref(P+'users/'+uid).remove(); db.ref(P+'cred/'+uid).remove(); }); } });
 }
 function aggForm(id){
   const a = id ? aggs[id] : { name:'' }; delete lgPend.ag_logo;
@@ -4611,7 +4636,7 @@ function aggLoginForm(aggId){
   $('al_save').onclick = ()=>{ const name = $('al_name').value.trim(), username = $('al_user').value.trim().toLowerCase(), password = $('al_pass').value.trim();
     if (!name){ alert('Enter a name.'); return; } if (!/^[a-z0-9._-]{3,}$/.test(username)){ alert('Username: at least 3 letters/numbers, no spaces.'); return; } if (password.length<4){ alert('Password must be at least 4 characters.'); return; }
     if (Object.values(users).some(x=>(x.username||'').toLowerCase()===username)){ alert('That username is already used.'); return; }
-    db.ref(P+'users').push({ name, username, password, role:'aggregator', aggId, siteId:$('al_site').value||'all', perms:{ reports:false } }).then(()=>{ toast('Login created'); $('mf').innerHTML=''; }); };
+    userSave(db.ref(P+'users').push(), { name, username, role:'aggregator', aggId, siteId:$('al_site').value||'all', perms:{ reports:false } }, password).then(()=>{ toast('Login created'); $('mf').innerHTML=''; }); };
 }
 function seedAggs(){
   if (!confirm('Create HungerBox (with Teleperformance, Ambit IT Park) and Platos (with HDFC, Porur), their logos and logins?')) return;
@@ -4624,7 +4649,7 @@ function seedAggs(){
     if (ex) work.push(db.ref(P+'sites/'+ex[0]).update({ aggId:agg, location:loc, logo }));
     else work.push(db.ref(P+'sites/'+slug(nm)).update({ name:nm, meals:['breakfast','lunch','dinner'], aggId:agg, location:loc, logo })); });
   [['HungerBox','hungerbox','Hunger@2026','hungerbox'],['Platos','platos','Platos@2026','platos']].forEach(([nm,un,pw,agg])=>{
-    if (!Object.values(users).some(u=>(u.username||'').toLowerCase()===un)) work.push(db.ref(P+'users').push({ name:nm, username:un, password:pw, role:'aggregator', aggId:agg, siteId:'all', perms:{ reports:false } })); });
+    if (!Object.values(users).some(u=>(u.username||'').toLowerCase()===un)) work.push(userSave(db.ref(P+'users').push(), { name:nm, username:un, role:'aggregator', aggId:agg, siteId:'all', perms:{ reports:false } }, pw)); });
   Promise.all(work).then(()=>toast('✅ HungerBox & Platos set up')).catch(()=>alert('Could not save. Check the internet and try again.'));
 }
 
@@ -6278,7 +6303,11 @@ function appBack(){
 }
 try{ const A = (window.Capacitor&&window.Capacitor.Plugins||{}).App; if (A && A.addListener) A.addListener('backButton', ()=>{ try{ appBack(); }catch(e){} }); }catch(e){}
 const saved = (function(){ try{ return JSON.parse(store.getItem('prod_user')||'null'); }catch(e){ return null; } })();
-if (saved && ROLES[saved.role]){ me = saved; enter(); }
+if (saved && ROLES[saved.role]) authReady.then(u=>{
+  if (u && !u.isAnonymous && u.uid===saved.id){ SECURE = true; me = saved; enter(); }
+  else if (saved.legacy){ (u ? Promise.resolve() : firebase.auth().signInAnonymously()).catch(()=>{}).then(()=>{ me = saved; enter(); }); }
+  else { try{ store.removeItem('prod_user'); }catch(e){} }
+});
 </script>
 
 <script>

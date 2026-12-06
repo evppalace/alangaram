@@ -6,6 +6,7 @@
  */
 const { onValueCreated, onValueUpdated, onValueWritten } = require('firebase-functions/v2/database');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const admin = require('firebase-admin');
 admin.initializeApp();
 const REGION = 'asia-southeast1', INSTANCE = 'evp-crm-default-rtdb';
@@ -440,4 +441,32 @@ exports.payRemind = onSchedule({ schedule: '*/30 6-22 * * *', timeZone: 'Asia/Ko
   const nA = due.filter(([, r]) => r.adm).length;
   await send(await tokensFor(v => nA === due.length ? v.role === 'admin' : PAYERS.includes(v.role)), `⏰ ${due.length} payment${due.length > 1 ? 's' : ''} waiting — ${inr(tot)}`, due.slice(0, 3).map(([, r]) => `${PAYCAT[r.cat] || r.cat} ${inr(r.amt)} (${r.by || ''})`).join(', '), '', { type: 'pay', tab: 'pay', loud: '1' });
   await Promise.all(due.map(([id]) => db.ref('prod_pay/' + id + '/lastRemind').set(now)));
+});
+
+/* ---------- Secure login ----------
+ * The app sends username + password here. We check them against prod_users / prod_cred (private vault) and return a Firebase
+ * custom token that carries the person's role, so the database rules can allow / refuse by role.
+ * Wrong tries are counted per username (5 wrong → 1 minute lock). */
+exports.appLogin = onCall({ region: REGION, cors: true, invoker: 'public' }, async req => {
+  const db = admin.database(), d = req.data || {}, uname = String(d.u || '').trim().toLowerCase(), pw = String(d.p || '').trim(), client = d.mode === 'client';
+  if (!pw) throw new HttpsError('invalid-argument', 'Enter the password');
+  const lockRef = db.ref('prod_loginlock/' + (uname.replace(/[^a-z0-9_-]/g, '_') || '_')), lk = (await lockRef.once('value')).val() || {};
+  if (lk.until && lk.until > Date.now()) throw new HttpsError('resource-exhausted', 'Too many wrong tries. Wait a minute.');
+  const [us, cr] = await Promise.all(['prod_users', 'prod_cred'].map(p => db.ref(p).once('value').then(s => s.val() || {})));
+  let hit = null;
+  for (const [id, x] of Object.entries(us)) {
+    if (!x || !x.role) continue;
+    const secret = cr[id] != null ? cr[id] : (x.password || x.pin);
+    if (secret != null && String(secret) === pw && ((x.username || '').toLowerCase() === uname || !x.username) && (client === (x.role === 'aggregator'))) hit = [id, x];
+  }
+  if (!hit && !client && !Object.keys(us).length && pw === '1234' && (!uname || uname === 'admin')) hit = ['setup', { name: 'Setup Admin', role: 'admin', siteId: 'all' }];
+  if (!hit) {
+    const n = (lk.n || 0) + 1; await lockRef.set(n >= 5 ? { n: 0, until: Date.now() + 60000 } : { n, until: 0 });
+    throw new HttpsError('permission-denied', 'Wrong username or password');
+  }
+  if (lk.n) await lockRef.remove();
+  const [id, x] = hit, claims = { prod: true, role: x.role, pay: ['admin', 'prodmanager', 'opsmanager', 'purchase'].includes(x.role), admin: x.role === 'admin' };
+  const token = await admin.auth().createCustomToken(id, claims);
+  const user = Object.assign({ id }, x); delete user.password; delete user.pin;
+  return { token, user };
 });
