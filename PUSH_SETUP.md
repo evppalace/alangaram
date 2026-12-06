@@ -14,7 +14,7 @@
 2. Upload that file to the GitHub repo at:  production-android/google-services.json
    (the next APK build detects it, adds the push plugin and wires it in automatically).
 3. Upgrade the Firebase project to the Blaze (pay-as-you-go) plan (Cloud Functions need it;
-   at your volume the bill is normally 0). Then on any computer with Node 20:
+   at your volume the bill is normally 0). Then on any computer with Node 22:
        npm install -g firebase-tools
        firebase login
        cd prod-functions && npm install
