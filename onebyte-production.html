@@ -539,6 +539,7 @@ details.more[open]>summary{margin-bottom:10px}
   <div class="page" id="p-cplan"></div>
   <div class="page" id="p-poster"></div>
   <div class="page" id="p-cyl"></div>
+  <div class="page" id="p-mplan"></div>
   <div class="page" id="p-chat"></div>
   <div class="page" id="p-dresc"></div>
 
@@ -1232,20 +1233,20 @@ const SETUP_PIN = "1234"; // works only until the first Admin user is created
 const P = 'prod_'; // all data of this module lives under prod_* in Firebase, separate from the old sales data
 
 const ROLES = {
-  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','cyl','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat'] },
-  opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','cyl','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
-  prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','cyl','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
-  store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','cyl','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat'] },
-  kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','cyl','cplan','shift','prod','issue','meals','stock','plan','dishes','attend','chat'] },
-  cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','cyl','cplan','shift','req','prod','issue','meals','dishes','attend','chat'] },
+  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','cyl','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat'] },
+  opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','mplan','cyl','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
+  prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','mplan','cyl','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
+  store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','mplan','cyl','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat'] },
+  kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','mplan','cyl','cplan','shift','prod','issue','meals','stock','plan','dishes','attend','chat'] },
+  cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','mplan','cyl','cplan','shift','req','prod','issue','meals','dishes','attend','chat'] },
   driver:      { label:'Driver',             desc:'Trips',                         tabs:['home','attend','dresc','chat'] },
-  supervisor:  { label:'Site Supervisor',    desc:'Trips & receiving, own counter, client escalations',tabs:['home','shift','meals','dishes','client','attend','cplan','poster','chat'], site:true },
+  supervisor:  { label:'Site Supervisor',    desc:'Trips & receiving, own counter, client escalations',tabs:['home','mplan','shift','meals','dishes','client','attend','cplan','poster','chat'], site:true },
   aggregator:  { label:'Aggregator / Client', desc:'Live view, ratings, feedback, escalation', tabs:['agg','aglive','agtaste','agrate','agesc','agrep','agcontact'], siteOpt:true },
   dosamaster:  { label:'Dosa Master',        desc:'Raw material pick-up check, own counter',tabs:['home','shift','attend','chat'], site:true },
-  counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','shift','meals','dishes','attend','chat'], site:true }
+  counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','mplan','shift','meals','dishes','attend','chat'], site:true }
 };
 const isPMrole = r => r==='prodmanager' || r==='opsmanager';
-const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], cyl:['🔥','Cylinders'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
+const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], cyl:['🔥','Cylinders'], mplan:['🍽️','Meal plan'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
 const MEALS = ['breakfast','lunch','snacks','dinner'];
 const MEAL_ICON = {breakfast:'🌅', lunch:'🍛', snacks:'☕', dinner:'🌙'};
 const UNITS = ['kg','g','L','ml','nos','pack','box','bunch','pkt'];
@@ -1362,6 +1363,7 @@ function listenNow(){
   bind('recipes', v=>recipes=v);
   db.ref(P+'shift').limitToLast(7).on('value', x=>{ shiftData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cplan').limitToLast(14).on('value', x=>{ cplanData = x.val()||{}; renderAll(); }, ()=>{});
+  db.ref(P+'mplan').limitToLast(40).on('value', x=>{ mplanData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cyl').limitToLast(31).on('value', x=>{ cylData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'poster').limitToLast(10).on('value', x=>{ posterData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'dorder').limitToLast(7).on('value', x=>{ orderData = x.val()||{}; renderAll(); try{ shSchedule(true); }catch(e){} }, ()=>{});
@@ -1426,6 +1428,7 @@ function renderAll(){
   if (can('cplan'))    renderCplan();
   if (can('poster'))   renderPoster();
   if (can('cyl'))      renderCyl();
+  if (can('mplan'))    renderMplan();
   if (can('dresc'))    renderDresc();
   try{ drvGate(); }catch(e){}
   if (can('chat'))     { renderChatList(); chatListen(); } else { try{ chatBadge(); }catch(e){} }
@@ -5148,6 +5151,76 @@ async function shSchedule(force){
   }catch(e){}
 }
 setInterval(()=>{ try{ shSchedule(); }catch(e){} }, 120000);
+/* ============ MEAL PLAN (menu per counter & meal — pre-loaded daily, editable, shared) ============ */
+let mplanData = {}, mpDate = (new Date().getHours()>=16 ? tomorrowKey() : todayKey()), mpDraft = {}, mpCustom = {};
+const canMp = () => me && ['admin','opsmanager','prodmanager'].includes(me.role);
+const mpRec = (d,site,meal) => (((mplanData||{})[d]||{})[site]||{})[meal] || null;
+function mpBase(d, site, meal){
+  const rec = mpRec(d,site,meal); if (rec && rec.lines) return { lines:rec.lines, rec, from:null };
+  const wd = new Date(d+'T00:00:00').getDay();
+  const prior = Object.keys(mplanData||{}).filter(k=>k<d && (((mplanData[k]||{})[site]||{})[meal]||{}).lines).sort().reverse();
+  const pick = prior.find(k=>new Date(k+'T00:00:00').getDay()===wd) || prior[0];
+  return pick ? { lines:JSON.parse(JSON.stringify(mplanData[pick][site][meal].lines)), rec:null, from:pick } : { lines:{}, rec:null, from:null };
+}
+const mpLines = (d,site,meal) => { const k = d+'|'+site+'|'+meal; return mpDraft[k] || mpBase(d,site,meal).lines; };
+const mpArr = lines => Object.entries(lines||{}).map(([k,l])=>Object.assign({k},l)).sort((a,b)=>(a.o||0)-(b.o||0));
+const mpName = l => l.id && items[l.id] ? items[l.id].name : (l.n||'?');
+const mpUnit = l => l.id && items[l.id] ? items[l.id].unit : (l.u||'');
+function mpText(){
+  const wd = new Date(mpDate+'T00:00:00').toLocaleDateString(LOC(), {weekday:'long', day:'numeric', month:'short'});
+  const L = ['*MEAL PLAN — '+wd+'*'];
+  visibleSites().forEach(([sid,st])=>{ (st.meals&&st.meals.length?st.meals:MEALS).forEach(m=>{ const a = mpArr(mpLines(mpDate,sid,m)).filter(l=>l.q>0); if (!a.length) return;
+    L.push('', '*'+st.name+' — '+m+'*'); a.forEach(l=>L.push('• '+mpName(l)+': *'+fmt(l.q)+' '+mpUnit(l)+'*')); }); });
+  L.push('', '_OneByte Production — Kalyana Sapadu_'); return L.join('\n');
+}
+function renderMplan(){
+  const el = $('p-mplan'); if (!el) return;
+  if (el.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { skippedRender = true; return; }
+  const edit = canMp(), foods = Object.entries(items).filter(([,i])=>i.type==='food' && i.active!==false).sort((a,b)=>a[1].name.localeCompare(b[1].name));
+  const wdName = new Date(mpDate+'T00:00:00').toLocaleDateString(LOC(), {weekday:'long'});
+  let html = `<h2>🍽️ Meal plan</h2><div class="card"><div class="chips" style="margin:0"><div class="chip ${mpDate===todayKey()?'on':''}" data-mpd="${todayKey()}">Today</div><div class="chip ${mpDate===tomorrowKey()?'on':''}" data-mpd="${tomorrowKey()}">Tomorrow</div></div>
+    <div class="two"><div><label>Date</label><input type="date" id="mp_date" value="${mpDate}"></div><div><label>Day</label><div style="padding:11px 0;font-weight:700">${wdName}</div></div></div>
+    <div class="sub">The menu is pre-loaded from the last ${wdName} menu (or the latest one). ${edit?'Change quantities, add or remove items, then Publish — the kitchen is notified.':'Prepared by the office.'}</div></div>`;
+  const rows = [];
+  visibleSites().forEach(([sid,st])=>{ (st.meals&&st.meals.length?st.meals:MEALS).slice().sort((a,b)=>MEALS.indexOf(a)-MEALS.indexOf(b)).forEach(m=>{
+    const k = mpDate+'|'+sid+'|'+m, base = mpBase(mpDate,sid,m), lines = mpDraft[k]||base.lines, arr = mpArr(lines), rec = base.rec;
+    const status = mpDraft[k] ? '<span class="badge amber">unsaved changes</span>' : rec ? (rec.pub?`<span class="badge">published ${hm(rec.pub)}</span>`:(rec.auto?'<span class="badge amber">auto-loaded · not confirmed</span>':'<span class="badge amber">saved · not published</span>')) : base.from ? `<span class="badge amber">pre-loaded from ${dayShort(base.from)}</span>` : '<span class="badge amber">empty</span>';
+    if (!edit && !arr.length) return;
+    const have = new Set(arr.map(l=>l.id).filter(Boolean)), cu = mpCustom[k]||{};
+    html += `<div class="card" data-mk="${k}"><div class="row"><b class="grow">${logoImg(st,22)}${MEAL_ICON[m]||'🍽️'} ${esc(st.name)} — ${esc(m)}</b>${status}</div>
+      ${arr.length ? arr.map(l=>`<div class="row" style="margin-top:8px"><div class="grow"><b>${esc(mpName(l))}</b>${l.add?'<span class="badge amber" style="margin-left:6px">add-on</span>':''}</div>${edit?`<input class="mpq" data-k="${k}" data-l="${l.k}" type="number" inputmode="decimal" min="0" step="any" value="${l.q!=null?l.q:''}" style="width:84px"><span class="sub" style="margin:0;min-width:28px">${esc(mpUnit(l))}</span><button class="btn danger" data-mprm="${k}|${l.k}" style="padding:7px 10px">✕</button>`:`<b>${fmt(l.q||0)} ${esc(mpUnit(l))}</b>`}</div>`).join('') : '<div class="sub" style="margin-top:6px">No items yet.</div>'}
+      ${edit?`<div class="row" style="margin-top:10px"><select class="grow mpadd" data-k="${k}"><option value="">+ Add dish…</option>${foods.filter(([id])=>!have.has(id)).map(([id,i])=>`<option value="${id}">${esc(i.name)} (${esc(i.unit)})</option>`).join('')}</select></div>
+        <div class="row" style="margin-top:6px"><input class="grow mpcn" data-k="${k}" placeholder="Other item (e.g. special sweet)" value="${esc(cu.n||'')}"><input class="mpcu" data-k="${k}" placeholder="unit" value="${esc(cu.u||'')}" style="width:62px"><button class="btn sec" data-mpcadd="${k}" style="padding:8px 12px">Add</button></div>
+        <div class="two" style="margin-top:10px"><button class="btn sec" data-mpsave="${k}">Save</button><button class="btn save" data-mppub="${k}">Publish</button></div>
+        <div class="two" style="margin-top:6px"><button class="btn sec" data-mpreset="${k}" style="font-size:12px">↺ Reload last menu</button><span></span></div>`:''}</div>`;
+    rows.push(k); }); });
+  if (!rows.length) html += '<div class="empty">No menu for this day yet.</div>';
+  html += `<div class="two" style="margin-top:10px"><button class="btn" id="mp_wa">Share on WhatsApp</button><button class="btn sec" id="mp_copy">Copy</button></div>
+    ${edit&&rows.length?'<button class="btn save" id="mp_all" style="margin-top:8px">Publish all meals for the day</button>':''}`;
+  el.innerHTML = html;
+  const nextO = lines => Object.values(lines||{}).reduce((a,l)=>Math.max(a,l.o||0),0)+1;
+  const cur = k => { if (!mpDraft[k]){ const [d,sid,m] = k.split('|'); mpDraft[k] = JSON.parse(JSON.stringify(mpBase(d,sid,m).lines)); } return mpDraft[k]; };
+  el.querySelectorAll('[data-mpd]').forEach(c=>c.onclick=()=>{ mpDate = c.dataset.mpd; renderMplan(); });
+  $('mp_date').onchange = ()=>{ if ($('mp_date').value){ mpDate = $('mp_date').value; renderMplan(); } };
+  el.querySelectorAll('.mpq').forEach(i=>i.onchange=()=>{ const ln = cur(i.dataset.k)[i.dataset.l]; if (ln) ln.q = Math.max(0, num(i.value)||0); renderMplan(); });
+  el.querySelectorAll('[data-mprm]').forEach(b=>b.onclick=()=>{ const [k,l] = [b.dataset.mprm.slice(0,b.dataset.mprm.lastIndexOf('|')), b.dataset.mprm.slice(b.dataset.mprm.lastIndexOf('|')+1)]; delete cur(k)[l]; renderMplan(); });
+  el.querySelectorAll('.mpadd').forEach(sel=>sel.onchange=()=>{ if (!sel.value) return; const ln = cur(sel.dataset.k); ln[sel.value] = { id:sel.value, q:0, o:nextO(ln), add:true }; renderMplan(); });
+  el.querySelectorAll('.mpcn').forEach(i=>i.oninput=()=>{ (mpCustom[i.dataset.k] = mpCustom[i.dataset.k]||{}).n = i.value; });
+  el.querySelectorAll('.mpcu').forEach(i=>i.oninput=()=>{ (mpCustom[i.dataset.k] = mpCustom[i.dataset.k]||{}).u = i.value; });
+  el.querySelectorAll('[data-mpcadd]').forEach(b=>b.onclick=()=>{ const k = b.dataset.mpcadd, c = mpCustom[k]||{}; if (!(c.n||'').trim()){ alert('Type the item name.'); return; } const ln = cur(k); ln['x'+Date.now().toString(36)] = { n:c.n.trim(), u:(c.u||'').trim()||'nos', q:0, o:nextO(ln), add:true }; delete mpCustom[k]; renderMplan(); });
+  const persist = (k, pub) => { const [d,sid,m] = k.split('|'), lines = JSON.parse(JSON.stringify(mpLines(d,sid,m))), now = Date.now(), old = mpRec(d,sid,m)||{};
+    Object.values(lines).forEach(l=>{ delete l.add; });
+    const rec = { lines, ts:now, by:me.name, auto:false }; if (pub) rec.pub = now; else if (old.pub) rec.pub = old.pub;
+    const ups = {}; if (pub){ ups.date = d; ups.siteId = sid; ups.meal = m; const sess = (sessions[sidOf(d,sid,m)]||{}).items||{}; Object.entries(lines).forEach(([id,l])=>{ if (l.id && items[l.id] && l.q>0){ ups['items/'+l.id+'/planned'] = l.q; if (!sess[l.id]) ups['items/'+l.id+'/prepared'] = 0; } }); }
+    return db.ref(P+'mplan/'+d+'/'+sid+'/'+m).set(rec).then(()=>{ delete mpDraft[k]; return pub && Object.keys(ups).length>3 ? db.ref(P+'sessions/'+sidOf(d,sid,m)).update(ups) : null; }); };
+  el.querySelectorAll('[data-mpsave]').forEach(b=>b.onclick=()=>persist(b.dataset.mpsave,false).then(()=>toast('Meal plan saved')));
+  el.querySelectorAll('[data-mppub]').forEach(b=>b.onclick=()=>persist(b.dataset.mppub,true).then(()=>toast('📣 Published — kitchen notified')));
+  el.querySelectorAll('[data-mpreset]').forEach(b=>b.onclick=()=>{ if (!confirm('Discard this meal\'s changes and reload the last menu?')) return; const k = b.dataset.mpreset, [d,sid,m] = k.split('|'); delete mpDraft[k]; db.ref(P+'mplan/'+d+'/'+sid+'/'+m).remove().then(()=>{ renderMplan(); toast('Reloaded from last menu'); }); });
+  const all = $('mp_all'); if (all) all.onclick = ()=>{ if (!confirm('Publish every meal shown for this day?')) return; Promise.all(rows.map(k=>persist(k,true))).then(()=>toast('📣 Whole day published')); };
+  $('mp_wa').onclick = ()=>{ const url='https://wa.me/?text='+encodeURIComponent(mpText()); const x=window.open(url,'_blank'); if(!x) location.href=url; };
+  $('mp_copy').onclick = ()=>copyText(mpText());
+}
+
 /* ============ COOKING PLAN (made by admin / production head, reaches all kitchen staff) ============ */
 let cplanData = {}, cpDate = todayKey(), cpDraft = null, cpPaste = false;
 const cpCanEdit = () => me && ['admin','prodmanager','opsmanager'].includes(me.role);

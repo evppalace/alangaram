@@ -307,3 +307,27 @@ exports.posterPending = onSchedule({ schedule: '0 21 * * *', timeZone: 'Asia/Kol
   const open = Object.entries(p).filter(([, r]) => r.req && r.status !== 'sent');
   if (open.length) await send(await tokensFor(v => HEADS.includes(v.role)), `⏰ ${open.length} poster${open.length > 1 ? 's' : ''} not sent yet`, `For ${tm}. Design and send on WhatsApp.`, '', { type: 'poster', loud: '1' });
 });
+
+/* ---- Meal plan: published -> kitchen & store & supervisors; 6:30 PM pre-load of tomorrow's menu from the last same-weekday menu ---- */
+exports.onMplanWrite = onValueWritten(opt('/prod_mplan/{date}/{site}/{meal}'), async ev => {
+  const a = ev.data.before.val() || {}, b = ev.data.after.val(); if (!b || !b.pub || b.pub === a.pub) return;
+  const { date, site, meal } = ev.params, n = Object.values(b.lines || {}).filter(l => l.q > 0).length, sn = await siteName(site);
+  await send(await tokensFor((v) => KITCHEN.includes(v.role) || (v.role === 'supervisor' && (v.siteId === 'all' || v.siteId === site)) || (v.role === 'counter' && v.siteId === site)),
+    `🍽️ Meal plan ${date}${a.pub ? ' (updated)' : ''}`, `${sn} · ${meal}: ${n} item${n === 1 ? '' : 's'} planned`, '', { type: 'mplan' });
+});
+exports.mplanPreload = onSchedule({ schedule: '30 18 * * *', timeZone: 'Asia/Kolkata', region: REGION }, async () => {
+  const db = admin.database(), tm = istTomorrow(), wd = new Date(tm + 'T00:00:00Z').getUTCDay();
+  const [all, sites] = await Promise.all(['prod_mplan', 'prod_sites'].map(p => db.ref(p).once('value').then(s => s.val() || {})));
+  const days = Object.keys(all).filter(d => d < tm).sort().reverse(); let made = 0;
+  for (const [sid, st] of Object.entries(sites)) {
+    if (st.active === false) continue;
+    for (const meal of (st.meals && st.meals.length ? st.meals : ['breakfast', 'lunch', 'snacks', 'dinner'])) {
+      if (((all[tm] || {})[sid] || {})[meal]) continue;
+      const has = d => (((all[d] || {})[sid] || {})[meal] || {}).lines;
+      const pick = days.find(d => has(d) && new Date(d + 'T00:00:00Z').getUTCDay() === wd) || days.find(has);
+      if (!pick) continue;
+      await db.ref(`prod_mplan/${tm}/${sid}/${meal}`).set({ lines: all[pick][sid][meal].lines, auto: true, from: pick, ts: Date.now(), by: 'auto' }); made++;
+    }
+  }
+  if (made) await send(await tokensFor(v => HEADS.includes(v.role)), '🍽️ Tomorrow\'s meal plan is pre-loaded', `${made} meal menu${made > 1 ? 's' : ''} copied from earlier days. Review quantities, add-ons and Publish.`, '', { type: 'mplan' });
+});
