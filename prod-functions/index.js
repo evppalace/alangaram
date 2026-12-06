@@ -424,7 +424,7 @@ const PAYCAT = { diesel: '⛽ Diesel', toll: '🛣️ Toll', repair: '🔧 Repai
 const inr = n => '₹' + Number(n || 0).toLocaleString('en-IN');
 exports.onPayCreate = onValueCreated(opt('/prod_pay/{id}'), async ev => {
   const r = ev.data.val() || {}; if (r.status !== 'requested') return;
-  await send(await tokensFor((v, uid) => PAYERS.includes(v.role) && uid !== r.byId), `💸 ${r.urgent ? 'URGENT ' : ''}Payment request ${inr(r.amt)} — ${PAYCAT[r.cat] || r.cat}`, `${r.by || 'Staff'} · ${r.vendor || ''}${r.vehicle ? ' · ' + r.vehicle : ''}${r.litres ? ' · ' + r.litres + ' L' : ''}. Open Payments to pay.`, '', { type: 'pay', tab: 'pay', loud: '1' });
+  await send(await tokensFor((v, uid) => (r.adm ? v.role === 'admin' : PAYERS.includes(v.role)) && uid !== r.byId), `💸 ${r.urgent ? 'URGENT ' : ''}${r.adm ? 'Needs your approval — ' : ''}Payment request ${inr(r.amt)} — ${PAYCAT[r.cat] || r.cat}`, `${r.by || 'Staff'} · ${r.vendor || ''}${r.vehicle ? ' · ' + r.vehicle : ''}${r.litres ? ' · ' + r.litres + ' L' : ''}. Open Payments to pay.`, '', { type: 'pay', tab: 'pay', loud: '1' });
 });
 exports.onPayUpdate = onValueWritten(opt('/prod_pay/{id}'), async ev => {
   const a = ev.data.before.val(), b = ev.data.after.val(); if (!a || !b || a.status === b.status || !b.byId) return;
@@ -437,6 +437,7 @@ exports.payRemind = onSchedule({ schedule: '*/30 6-22 * * *', timeZone: 'Asia/Ko
   const due = Object.entries(snap).filter(([, r]) => r && r.status === 'requested' && now - r.ts > 20 * 60000 && now - (r.lastRemind || 0) > 25 * 60000);
   if (!due.length) return;
   const tot = due.reduce((s, [, r]) => s + (+r.amt || 0), 0);
-  await send(await tokensFor(v => PAYERS.includes(v.role)), `⏰ ${due.length} payment${due.length > 1 ? 's' : ''} waiting — ${inr(tot)}`, due.slice(0, 3).map(([, r]) => `${PAYCAT[r.cat] || r.cat} ${inr(r.amt)} (${r.by || ''})`).join(', '), '', { type: 'pay', tab: 'pay', loud: '1' });
+  const nA = due.filter(([, r]) => r.adm).length;
+  await send(await tokensFor(v => nA === due.length ? v.role === 'admin' : PAYERS.includes(v.role)), `⏰ ${due.length} payment${due.length > 1 ? 's' : ''} waiting — ${inr(tot)}`, due.slice(0, 3).map(([, r]) => `${PAYCAT[r.cat] || r.cat} ${inr(r.amt)} (${r.by || ''})`).join(', '), '', { type: 'pay', tab: 'pay', loud: '1' });
   await Promise.all(due.map(([id]) => db.ref('prod_pay/' + id + '/lastRemind').set(now)));
 });

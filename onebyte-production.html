@@ -2890,7 +2890,7 @@ function feedEvents(){
     if (isAgg()){ if (f.reply && f.rts) ev.push({id:'fr:'+id+':'+f.rts, ts:f.rts, k:'esc', icon:'💬', title:'Reply to your '+f.type, text:f.reply.slice(0,90)}); }
     else if (isStaffClient()) ev.push({id:'fn:'+id, ts:f.ts, k:'esc', icon:f.type==='complaint'?'😞':'💬', lvl:f.type==='complaint'?'amber':'', title:'Client '+f.type+(f.siteId&&sites[f.siteId]?' — '+sites[f.siteId].name:''), text:(f.text||'').slice(0,90)}); });
   try{ Object.entries(payData||{}).forEach(([id,r])=>{ if (!r||!r.ts||r.ts<Date.now()-2*864e5) return; const c = payCat(r.cat);
-    if (isPayer() && r.status==='requested' && r.byId!==me.id) ev.push({id:'pay:'+id, ts:r.ts, k:'pay', icon:'💸', lvl:'red', loud:true, go:'pay', title:(r.urgent?'URGENT ':'')+'Payment request — '+c[2]+' '+rupee(r.amt), text:(r.by||'')+' · '+(r.vendor||'')+(r.vehicle?' · '+r.vehicle:'')});
+    if (payCanAct(r) && r.status==='requested' && r.byId!==me.id) ev.push({id:'pay:'+id, ts:r.ts, k:'pay', icon:'💸', lvl:'red', loud:true, go:'pay', title:(r.urgent?'URGENT ':'')+(r.adm?'Needs your approval — ':'Payment request — ')+c[2]+' '+rupee(r.amt), text:(r.by||'')+' · '+(r.vendor||'')+(r.vehicle?' · '+r.vehicle:'')});
     if (r.byId===me.id && (r.status==='paid'||r.status==='rejected')) ev.push({id:'pay:'+id+':'+r.status, ts:r.upd||r.ts, k:'pay', icon:r.status==='paid'?'✅':'✖', lvl:r.status==='paid'?'':'amber', go:'pay', title:'Payment '+(r.status==='paid'?'done':'rejected')+' — '+c[2]+' '+rupee(r.amt), text:r.status==='paid'?'Paid by '+((r.paid||{}).by||''):((r.rej||{}).why||'')}); }); }catch(e){}
   try{ wfEvents().forEach(x=>ev.push(x)); }catch(e){}
   const pr = alertPrefs();
@@ -5406,10 +5406,14 @@ function creqBind(el, sid){
 }
 
 /* ============ PAYMENT TICKETS (raise a request + vendor QR → managers pay → recorded for accounts) ============ */
-let payData = {}, payImgC = {}, pyTab = 'open', pyMonth = '', pyCat = '', pyQr = '', pyProof = '';
-const PAY_CATS = [['diesel','⛽','Diesel'],['toll','🛣️','Toll / parking'],['repair','🔧','Repair / spares'],['veg','🥬','Vegetables'],['grocery','🛒','Groceries / provisions'],['gas','🔥','Gas cylinder'],['meat','🍗','Chicken / eggs / batter'],['vendor','🧾','Vendor bill'],['advance','🙋','Staff advance'],['other','📌','Other']];
+let payData = {}, payImgC = {}, pyTab = 'open', pyMonth = '', pyCat = '', pyQr = '', pyProof = '', pyBill = '';
+const PAY_CATS = [['diesel','⛽','Diesel'],['toll','🛣️','Toll / parking'],['repair','🔧','Repair / spares'],['veg','🥬','Vegetables'],['grocery','🛒','Groceries / provisions'],['gas','🔥','Gas cylinder'],['meat','🍗','Chicken / eggs / batter'],['vendor','🧾','Vendor purchase / bill'],['advance','🙋','Staff advance'],['salary','💰','Salary'],['other','📌','Other']];
 const PAY_DRIVER = ['diesel','toll','repair','other'];
 const PAYERS = ['admin','prodmanager','opsmanager','purchase'];
+const PAY_ADMIN_CATS = ['advance','salary'], PAY_STAFF_CATS = ['advance','salary'], PAY_BILL_CATS = ['diesel','vendor','repair','veg','grocery','gas','meat'];
+const payLimit = () => settings.payLimit!=null && settings.payLimit!=='' ? (+settings.payLimit||0) : 5000;
+const payNeedsAdmin = (cat, amt) => PAY_ADMIN_CATS.includes(cat) || (payLimit()>0 && amt>payLimit());
+const payCanAct = r => isPayer() && (!r.adm || me.role==='admin');
 const isPayer = () => !!me && PAYERS.includes(me.role);
 const payCat = k => PAY_CATS.find(c=>c[0]===k) || PAY_CATS[PAY_CATS.length-1];
 const rupee = n => '₹'+(Math.round((+n||0)*100)/100).toLocaleString('en-IN');
@@ -5426,53 +5430,67 @@ function pyCompress(file){
     im.onerror = ()=>rej(new Error('Not an image')); im.src = url; });
 }
 function payForm(){
-  pyCat = me.role==='driver' ? 'diesel' : ''; pyQr = '';
-  const cats = PAY_CATS.filter(c=>me.role==='driver' ? PAY_DRIVER.includes(c[0]) : (c[0]!=='advance' || isPayer()));
+  pyCat = me.role==='driver' ? 'diesel' : ''; pyQr = ''; pyBill = '';
+  const cats = PAY_CATS.filter(c=>me.role==='driver' ? PAY_DRIVER.includes(c[0]) : (!PAY_STAFF_CATS.includes(c[0]) || isPayer()));
   openSheet(`<h3 style="margin:0 0 8px">💸 New payment request</h3>
     <div class="sub">Raise this <b>before</b> paying. Managers get a loud alert, pay by GPay and it is recorded for accounts.</div>
     <div class="chips" id="py_cats" style="margin-top:6px">${cats.map(c=>`<div class="chip ${c[0]===pyCat?'active':''}" data-pyc="${c[0]}">${c[1]} ${c[2]}</div>`).join('')}</div>
     <input id="py_amt" type="number" inputmode="decimal" min="0" step="any" placeholder="Amount ₹" style="margin-top:6px">
+    <select id="py_stf" style="display:none;margin-top:6px"><option value="">Select staff member…</option>${Object.entries(users).filter(([,u])=>u.active!==false).sort((a,b)=>(a[1].name||'').localeCompare(b[1].name||'')).map(([id,u])=>`<option value="${esc(u.name||'')}">${esc(u.name||'')} — ${esc((ROLES[u.role]||{}).label||u.role)}</option>`).join('')}</select>
     <input id="py_ven" placeholder="Vendor / shop / person name" style="margin-top:6px">
+    <input id="py_inv" placeholder="Bill / invoice number (optional)" style="display:none;margin-top:6px">
+    <div id="py_limh" class="sub" style="color:#8a5a00"></div>
     <div id="py_dz" style="display:${pyCat==='diesel'?'block':'none'}"><input id="py_veh" placeholder="Vehicle number" style="margin-top:6px"><input id="py_ltr" type="number" inputmode="decimal" step="any" placeholder="Litres (approx.)" style="margin-top:6px"></div>
     <input id="py_note" placeholder="What is it for? (note)" style="margin-top:6px">
     <div class="sub" style="margin-top:8px"><b>Vendor's payment QR</b> (GPay / PhonePe QR photo or screenshot)</div>
     <input id="py_qrf" type="file" accept="image/*" style="margin-top:4px"><div id="py_qrp" style="margin-top:6px"></div>
     <input id="py_upi" placeholder="…or vendor UPI ID / mobile (optional)" style="margin-top:6px">
+    <div class="sub" style="margin-top:8px">Bill / invoice photo (optional now — add it later after paying)</div><input id="py_bf" type="file" accept="image/*"><div id="py_bp" style="margin-top:4px"></div>
     <label class="row" style="gap:8px;margin-top:8px"><input type="checkbox" id="py_urg" style="width:auto"> <span>🔴 Urgent — vehicle / work is waiting</span></label>
     <button class="btn save" id="py_send" style="margin-top:10px">📤 Send to managers</button><button class="btn" id="py_x" style="margin-top:6px">Cancel</button>`);
-  $('py_cats').onclick = e=>{ const c = e.target.closest('[data-pyc]'); if (!c) return; pyCat = c.dataset.pyc; $('py_cats').querySelectorAll('.chip').forEach(x=>x.classList.toggle('active', x===c)); $('py_dz').style.display = pyCat==='diesel'?'block':'none'; };
+  $('py_cats').onclick = e=>{ const c = e.target.closest('[data-pyc]'); if (!c) return; pyCat = c.dataset.pyc; $('py_cats').querySelectorAll('.chip').forEach(x=>x.classList.toggle('active', x===c)); pyUi(); };
   $('py_qrf').onchange = e=>{ const f = e.target.files[0]; if (!f) return; pyCompress(f).then(d=>{ pyQr = d; $('py_qrp').innerHTML = `<img src="${d}" style="max-width:100%;max-height:220px;border-radius:8px;border:1px solid var(--line)">`; }).catch(()=>toast('Could not read this photo')); };
+  const pyUi = () => { $('py_dz').style.display = pyCat==='diesel'?'block':'none'; $('py_stf').style.display = PAY_STAFF_CATS.includes(pyCat)?'block':'none'; $('py_inv').style.display = ['vendor','repair','grocery','veg','gas','meat'].includes(pyCat)?'block':'none'; $('py_ven').placeholder = PAY_STAFF_CATS.includes(pyCat)?'Reason / month (e.g. Dec salary)':'Vendor / shop / person name';
+    const a = num($('py_amt').value)||0, n = payNeedsAdmin(pyCat, a); $('py_limh').textContent = pyCat ? (n ? '🔒 This needs the Admin\'s approval'+(PAY_ADMIN_CATS.includes(pyCat)?' (always)':' (above '+rupee(payLimit())+')') : 'Managers can pay this directly (up to '+rupee(payLimit())+')') : ''; };
+  $('py_amt').oninput = pyUi; pyUi();
+  $('py_bf').onchange = e=>{ const f = e.target.files[0]; if (!f) return; pyCompress(f).then(d=>{ pyBill = d; $('py_bp').innerHTML = `<img src="${d}" style="max-height:90px;border-radius:6px">`; }); };
   $('py_x').onclick = closeSheet;
   $('py_send').onclick = () => {
     const amt = num($('py_amt').value), ven = $('py_ven').value.trim(), upi = $('py_upi').value.trim();
     if (!pyCat) return toast('Choose what it is for');
     if (!(amt>0)) return toast('Enter the amount');
-    if (!ven) return toast('Enter the vendor name');
-    if (!pyQr && !upi) return toast('Upload the vendor QR (or enter a UPI ID)');
+    const stf = PAY_STAFF_CATS.includes(pyCat); if (stf && !$('py_stf').value) return toast('Select the staff member');
+    if (!ven) return toast('Enter the vendor name / reason');
+    if (!pyQr && !upi && !stf) return toast('Upload the vendor QR (or enter a UPI ID)');
     if (pyCat==='diesel' && !$('py_veh').value.trim()) return toast('Enter the vehicle number');
+    const dup = Object.values(payData||{}).find(x=>x && x.cat===pyCat && x.amt===amt && (x.vendor||'').toLowerCase()===ven.toLowerCase() && Date.now()-x.ts<864e5 && x.status!=='rejected' && x.status!=='cancelled');
+    if (dup && !confirm('A request for the same vendor and amount ('+rupee(amt)+') was already raised in the last 24 hours. Send another?')) return;
     const b = $('py_send'); b.disabled = true;
     const ref = db.ref(P+'pay').push(), id = ref.key;
     const rec = { cat:pyCat, amt, vendor:ven, upi:upi||null, note:$('py_note').value.trim()||null, vehicle: pyCat==='diesel' ? $('py_veh').value.trim() : null, litres: pyCat==='diesel' ? (num($('py_ltr').value)||null) : null,
-      urgent: $('py_urg').checked||null, hasQr: !!pyQr, status:'requested', by:me.name, byId:me.id, role:me.role, siteId:me.siteId||'all', ts:Date.now() };
-    const w = [ref.set(rec)]; if (pyQr) w.push(db.ref(P+'payimg/'+id).set(pyQr));
+      urgent: $('py_urg').checked||null, hasQr: !!pyQr, hasBill: !!pyBill, inv: $('py_inv').value.trim()||null, payee: stf ? $('py_stf').value : null, adm: payNeedsAdmin(pyCat, amt)||null, status:'requested', by:me.name, byId:me.id, role:me.role, siteId:me.siteId||'all', ts:Date.now() };
+    const w = [ref.set(rec)]; if (pyQr) w.push(db.ref(P+'payimg/'+id).set(pyQr)); if (pyBill) w.push(db.ref(P+'payimg/'+id+'_b').set(pyBill));
     Promise.all(w).then(()=>{ payImgC[id] = pyQr; pyQr = ''; closeSheet(); toast('✅ Sent to managers'); pyTab = 'open'; renderPay(); }).catch(()=>{ b.disabled = false; toast('Could not send — check network'); });
   };
 }
 function payDetail(id){
-  const r = payData[id]; if (!r) return; const c = payCat(r.cat), st = PAY_ST[r.status]||PAY_ST.requested, payer = isPayer(), open = r.status==='requested';
+  const r = payData[id]; if (!r) return; const c = payCat(r.cat), st = PAY_ST[r.status]||PAY_ST.requested, payer = payCanAct(r), open = r.status==='requested';
   const upiLink = r.upi ? `upi://pay?pa=${encodeURIComponent(r.upi)}&pn=${encodeURIComponent(r.vendor||'')}&am=${r.amt}&cu=INR&tn=${encodeURIComponent((c[2]||'')+' '+(r.note||''))}` : '';
   openSheet(`<h3 style="margin:0">${c[1]} ${esc(c[2])} — ${rupee(r.amt)}</h3>
-    <div class="sub"><b style="color:${st[1]}">${st[0]}</b>${r.urgent?' · 🔴 urgent':''}<br>Requested by <b>${esc(r.by||'')}</b> · ${esc(((ROLES[r.role]||{}).label)||'')} · ${new Date(r.ts).toLocaleString()}<br>Vendor: <b>${esc(r.vendor||'')}</b>${r.vehicle?'<br>Vehicle: <b>'+esc(r.vehicle)+'</b>'+(r.litres?' · '+r.litres+' L':''):''}${r.note?'<br>'+esc(r.note):''}${r.upi?'<br>UPI: <b>'+esc(r.upi)+'</b>':''}</div>
+    <div class="sub"><b style="color:${st[1]}">${st[0]}</b>${r.urgent?' · 🔴 urgent':''}<br>Requested by <b>${esc(r.by||'')}</b> · ${esc(((ROLES[r.role]||{}).label)||'')} · ${new Date(r.ts).toLocaleString()}${r.adm?'<br>🔒 <b>Needs Admin approval</b>'+(r.status==='requested'&&me.role!=='admin'?' — waiting for the Admin':''):''}<br>Vendor: <b>${esc(r.vendor||'')}</b>${r.inv?' · Bill no. '+esc(r.inv):''}${r.vehicle?'<br>Vehicle: <b>'+esc(r.vehicle)+'</b>'+(r.litres?' · '+r.litres+' L':''):''}${r.note?'<br>'+esc(r.note):''}${r.upi?'<br>UPI: <b>'+esc(r.upi)+'</b>':''}</div>
     ${r.hasQr ? `<div id="pyd_q" style="margin-top:8px;text-align:center" class="sub">Loading QR…</div>` : ''}
     ${r.status==='paid' ? `<div class="notice info" style="margin-top:8px">✅ Paid ${rupee((r.paid||{}).amt!=null?r.paid.amt:r.amt)} by <b>${esc((r.paid||{}).by||'')}</b> · ${esc((r.paid||{}).mode||'')}${(r.paid||{}).ref?' · Ref '+esc(r.paid.ref):''} · ${r.paid&&r.paid.ts?new Date(r.paid.ts).toLocaleString():''}${r.paid&&r.paid.proof?'<div id="pyd_p" style="margin-top:6px"></div>':''}</div>` : ''}
     ${r.status==='rejected' ? `<div class="notice" style="margin-top:8px">✖ Rejected by ${esc((r.rej||{}).by||'')}: ${esc((r.rej||{}).why||'')}</div>` : ''}
     ${payer&&open ? `<div class="sub" style="margin-top:8px">Pay with GPay: <b>open GPay → Scan any QR → pick the QR image from gallery</b>${upiLink?' or tap the UPI button':''}. Then mark it paid here.</div>
       ${upiLink?`<a class="btn" href="${upiLink}" style="display:block;text-align:center;margin-top:6px;text-decoration:none">📲 Open in UPI app</a>`:''}
       <button class="btn save" id="pyd_paid" style="margin-top:8px">✅ Mark as paid</button><button class="btn danger" id="pyd_rej" style="margin-top:6px">✖ Reject</button>` : ''}
-    ${open && r.byId===me.id && !payer ? `<button class="btn danger" id="pyd_cancel" style="margin-top:8px">Cancel request</button>` : ''}
+    ${r.hasBill||r.billAdded ? `<div class="sub" style="margin-top:8px">🧾 Bill</div><div id="pyd_b"></div>` : (r.status==='paid' && PAY_BILL_CATS.includes(r.cat) && (r.byId===me.id || isPayer()) ? `<div class="sub" style="margin-top:8px;color:#b3261e">🧾 Bill / receipt not added yet</div><input id="pyd_bf" type="file" accept="image/*">` : '')}
+    ${open && r.byId===me.id && !isPayer() ? `<button class="btn danger" id="pyd_cancel" style="margin-top:8px">Cancel request</button>` : ''}
     <button class="btn" id="pyd_x" style="margin-top:6px">Close</button>`);
   $('pyd_x').onclick = closeSheet;
   if (r.hasQr) payImgLoad(id, d=>{ const q = $('pyd_q'); if (!q) return; q.innerHTML = d ? `<img src="${d}" style="max-width:100%;max-height:60vh;border-radius:8px;border:1px solid var(--line)"><div style="margin-top:6px"><a class="btn" download="payment-qr-${id}.jpg" href="${d}" style="text-decoration:none;display:inline-block">⬇ Save QR image</a></div>` : 'QR not available'; });
+  if (r.hasBill||r.billAdded) payImgLoad(id+'_b', d=>{ const q = $('pyd_b'); if (q && d) q.innerHTML = `<img src="${d}" style="max-width:100%;max-height:40vh;border-radius:8px">`; });
+  const bf = $('pyd_bf'); if (bf) bf.onchange = e=>{ const f = e.target.files[0]; if (!f) return; pyCompress(f).then(d=>{ payImgC[id+'_b'] = d; return db.ref(P+'payimg/'+id+'_b').set(d); }).then(()=>db.ref(P+'pay/'+id).update({billAdded:Date.now()})).then(()=>{ closeSheet(); toast('🧾 Bill added'); }); };
   if (r.paid && r.paid.proof) payImgLoad(id+'_p', d=>{ const q = $('pyd_p'); if (q && d) q.innerHTML = `<img src="${d}" style="max-width:100%;max-height:40vh;border-radius:8px">`; });
   const cancel = $('pyd_cancel'); if (cancel) cancel.onclick = ()=>{ if (!confirm('Cancel this request?')) return; db.ref(P+'pay/'+id).transaction(x=>x&&x.status==='requested'?Object.assign(x,{status:'cancelled',upd:Date.now()}):x).then(()=>{ closeSheet(); toast('Cancelled'); }); };
   const rej = $('pyd_rej'); if (rej) rej.onclick = ()=>{ const why = prompt('Reason for rejecting?'); if (why==null) return;
@@ -5508,8 +5526,8 @@ function renderPay(){
   const card = ([id,r])=>{ const c = payCat(r.cat), st = PAY_ST[r.status]||PAY_ST.requested, late = r.status==='requested' && Date.now()-r.ts>20*60000;
     return `<div class="card tap" data-pay="${id}" style="border-left:4px solid ${r.urgent&&r.status==='requested'?'#b3261e':st[1]}"><div class="row"><b class="grow">${c[1]} ${esc(c[2])} · ${esc(r.vendor||'')}</b><b>${rupee(r.status==='paid'&&r.paid&&r.paid.amt!=null?r.paid.amt:r.amt)}</b></div>
       <div class="sub">${esc(r.by||'')}${r.vehicle?' · '+esc(r.vehicle)+(r.litres?' · '+r.litres+' L':''):''} · ${payAgo(r.ts)}${r.hasQr?' · 📷 QR':''}</div>
-      <div class="sub" style="color:${late?'#b3261e':st[1]};font-weight:700">${r.urgent&&r.status==='requested'?'🔴 URGENT · ':''}${st[0]}${late?' · waiting '+Math.round((Date.now()-r.ts)/60000)+' min':''}${r.status==='paid'&&r.paid?' · '+esc(r.paid.by||'')+' · '+esc(r.paid.mode||''):''}</div></div>`; };
-  let h = `<h2>💸 Payments</h2><button class="btn save" id="py_new">➕ New payment request</button>
+      <div class="sub" style="color:${late?'#b3261e':st[1]};font-weight:700">${r.urgent&&r.status==='requested'?'🔴 URGENT · ':''}${r.adm&&r.status==='requested'?'🔒 Admin approval · ':''}${st[0]}${r.status==='paid'&&PAY_BILL_CATS.includes(r.cat)&&!r.hasBill&&!r.billAdded?' · 🧾 bill missing':''}${late?' · waiting '+Math.round((Date.now()-r.ts)/60000)+' min':''}${r.status==='paid'&&r.paid?' · '+esc(r.paid.by||'')+' · '+esc(r.paid.mode||''):''}</div></div>`; };
+  let h = `<h2>💸 Payments</h2><button class="btn save" id="py_new">➕ New payment request</button>${me.role==='admin'?`<div class="card" style="margin-top:8px"><div class="row"><span class="grow">🔒 Admin approval needed above</span><span>₹<input id="py_lim" type="number" inputmode="decimal" min="0" step="any" value="${payLimit()}" style="width:90px"></span></div><div class="sub">Requests above this amount — and all salary / staff advances — only you can pay. Set 0 for no limit.</div></div>`:''}
     <div class="chips" style="margin-top:8px"><div class="chip ${pyTab==='open'?'active':''}" data-pt="open">🟡 ${payer?'To pay':'Waiting'} (${pend.length})</div><div class="chip ${pyTab==='done'?'active':''}" data-pt="done">History</div>${payer?`<div class="chip ${pyTab==='acc'?'active':''}" data-pt="acc">📒 Accounts</div>`:''}</div>`;
   if (pyTab==='open') h += pend.length ? pend.sort((a,b)=>(b[1].urgent?1:0)-(a[1].urgent?1:0)||a[1].ts-b[1].ts).map(card).join('') : '<div class="empty">No pending payments ✔</div>';
   else if (pyTab==='done') h += done.length ? done.slice(0,60).map(card).join('') : '<div class="empty">Nothing yet</div>';
@@ -5519,6 +5537,7 @@ function renderPay(){
     h += `<div class="card"><div class="row"><b class="grow">Month</b><input type="month" id="py_mon" value="${pyMonth}" style="width:auto"></div>
       <div class="row" style="margin-top:6px"><b class="grow">Total paid</b><b style="font-size:20px">${rupee(tot)}</b></div>
       ${Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="row" style="margin-top:4px"><span class="grow">${payCat(k)[1]} ${esc(payCat(k)[2])}</span><b>${rupee(v)}</b></div>`).join('')||'<div class="sub">No paid tickets this month.</div>'}
+      ${(()=>{ const nb = mrows.filter(([,r])=>PAY_BILL_CATS.includes(r.cat)&&!r.hasBill&&!r.billAdded).length; return nb?`<div class="sub" style="color:#b3261e">🧾 ${nb} paid ticket${nb>1?'s':''} without a bill</div>`:''; })()}
       <div class="sub" style="margin-top:6px">Pending now: ${pend.length} · ${rupee(pend.reduce((s,[,r])=>s+(+r.amt||0),0))}</div>
       <div class="two" style="margin-top:8px"><button class="btn" id="py_csv">⬇ Download CSV</button><button class="btn" id="py_wa">📲 WhatsApp summary</button></div></div>
       ${mrows.map(card).join('')}`;
@@ -5526,6 +5545,7 @@ function renderPay(){
   }
   el.innerHTML = h;
   $('py_new').onclick = payForm;
+  const lim = $('py_lim'); if (lim) lim.onchange = ()=>{ lim.blur(); db.ref(P+'settings/payLimit').set(Math.max(0,num(lim.value)||0)).then(()=>toast('Approval limit saved')); };
   el.querySelectorAll('[data-pt]').forEach(c=>c.onclick = ()=>{ pyTab = c.dataset.pt; renderPay(); });
   el.querySelectorAll('[data-pay]').forEach(c=>c.onclick = ()=>payDetail(c.dataset.pay));
   const mon = $('py_mon'); if (mon) mon.onchange = ()=>{ pyMonth = mon.value || pyMonth; mon.blur(); renderPay(); };
