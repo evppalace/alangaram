@@ -1362,7 +1362,7 @@ function listenNow(){
   bind('settings', v=>{ settings=v; _ld.c=1; });
   bind('recipes', v=>recipes=v);
   db.ref(P+'shift').limitToLast(7).on('value', x=>{ shiftData = x.val()||{}; renderAll(); }, ()=>{});
-  db.ref(P+'cplan').limitToLast(14).on('value', x=>{ cplanData = x.val()||{}; renderAll(); }, ()=>{});
+  db.ref(P+'cplan').limitToLast(14).on('value', x=>{ cplanData = x.val()||{}; cpLoaded = true; try{ cpAutoLoad(); }catch(e){} renderAll(); }, ()=>{});
   db.ref(P+'mplan').limitToLast(40).on('value', x=>{ mplanData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cyl').limitToLast(31).on('value', x=>{ cylData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'poster').limitToLast(10).on('value', x=>{ posterData = x.val()||{}; renderAll(); }, ()=>{});
@@ -5242,24 +5242,79 @@ function cpParse(text){
   return out;
 }
 function cpText(d, p){
-  const L = ['*COOKING PLAN '+d+'*']; ['breakfast','lunch','snacks','dinner'].forEach(m=>{ const mm = (p.meals||{})[m]; if (!mm) return; L.push('', '*'+m.toUpperCase()+'*:'); cpArr(mm.cooks).forEach(c=>{ L.push('*'+c.name+'*:-'); cpArr(c.items).forEach((i,k)=>L.push((k+1)+'. '+i.n+(i.q?' - '+i.q:''))); }); }); return L.join('\n');
+  const L = ['*COOKING PLAN '+d+'*']; ['breakfast','lunch','snacks','dinner'].forEach(m=>{ const mm = (p.meals||{})[m]; if (!mm) return; L.push('', '*'+m.toUpperCase()+'*:'); cpArr(mm.cooks).forEach(c=>{ L.push('*'+c.name+'*:-'); cpArr(c.items).forEach((i,k)=>L.push((k+1)+'. '+i.n+(i.q?' - '+i.q:'')+(i.c?' ('+i.c+')':''))); }); }); if (p.note) L.push('', '📝 '+p.note); return L.join('\n');
 }
-function cpToDraft(p){ const o = { meals:{} }; Object.entries((p&&p.meals)||{}).forEach(([m,v])=>{ o.meals[m] = { cooks:cpArr(v.cooks).map(c=>({ name:c.name, items:cpArr(c.items).map(i=>({ n:i.n, q:i.q||'' })) })) }; }); return o; }
+function cpToDraft(p){ const o = { meals:{} }; Object.entries((p&&p.meals)||{}).forEach(([m,v])=>{ o.meals[m] = { cooks:cpArr(v.cooks).map(c=>({ name:c.name, items:cpArr(c.items).map(i=>({ n:i.n, q:i.q||'', c:i.c||'' })) })) }; }); o.note = (p&&p.note)||''; return o; }
+
+/* Daily menu is pre-loaded: copy the latest same-weekday plan (else latest, else the standard menu) so the office only edits quantities / comments */
+const CP_STD_TEXT = `BREAKFAST:
+Suresh Master:-
+1. Idly - 60 pcs
+2. Vada batter
+3. Coconut chutney
+4. Tomato chutney
+5. Pongal - 1 kg
+6. Potato masala
+7. Sambhar - 4 kgs
+LUNCH:
+Suresh Master:-
+1. Chicken Chukka - 1 kg
+2. Chicken Chettinad gravy (Non- Veg MEALS) - 3-5 portions ONLY
+3. White rice - 6 kgs
+4. Sambar
+5. Kara kozhambu
+6. Moor kozhambu (7-8 portions)
+7. Rasam
+8. Kootu - 2 kgs
+9. Sambar rice - 1.5 kgs
+10. Tomato rice - 2 kgs
+11. Curd rice - 1 kg
+12. Chicken curry - 1.5 kg chicken
+13. Veg kuruma
+14. Channa masala
+15. Butter milk
+Dhilip Master:-
+1. Chicken biriyani - 5 kgs
+2. Carrot rice - 1 kg
+3. Kovakkai Andhra style poriyal (all Meals)- 5 Kgs
+4. Thuvayal (send small portion)
+5. Chicken 65 - 1 kg
+6. Brinjal gravy
+7. Raitha
+8. Boiled eggs - 35 eggs
+9. Sweet (Pineapple Kesari)
+10. Pudhina chutney Sautéed (Don't grind)
+11. Tomato chutney sautéed (Don't grind)`;
+let cpLoaded = false; const cpAutoDone = new Set();
+function cpTemplate(d){
+  const wd = new Date(d+'T00:00:00').getDay(), prior = Object.keys(cplanData||{}).filter(k=>k<d && cplanData[k] && cplanData[k].meals).sort().reverse();
+  const pick = prior.find(k=>new Date(k+'T00:00:00').getDay()===wd) || prior[0];
+  if (pick) return { meals:cpToDraft(cplanData[pick]).meals, from:pick };
+  return { meals:cpParse(CP_STD_TEXT).meals, from:'standard menu' };
+}
+function cpAutoLoad(){
+  try{
+    if (!me || !cpLoaded || !cpCanEdit()) return;
+    [todayKey(), dayKey(1)].forEach(d=>{ if (cplanData[d] || cpAutoDone.has(d)) return; cpAutoDone.add(d); const t = cpTemplate(d);
+      db.ref(P+'cplan/'+d).transaction(cur=>cur?undefined:{ meals:t.meals, auto:true, from:t.from, ts:Date.now(), by:'auto' }); });
+  }catch(e){}
+}
 function cpClone(o){ return JSON.parse(JSON.stringify(o)); }
 function renderCplan(){
   const el = $('p-cplan'); if (!el || !me) return;
   if ($('sheet').classList.contains('show')) return;
   if (el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { skippedRender = true; return; }
-  const ed = cpCanEdit(), p = cplanData[cpDate], shown = p && (p.pub || ed), icon = m => (typeof MEAL_ICON!=='undefined' && MEAL_ICON[m]) || '🍽️';
+  const ed = cpCanEdit(), p = cplanData[cpDate], shown = p && (p.pub || p.auto || ed), icon = m => (typeof MEAL_ICON!=='undefined' && MEAL_ICON[m]) || '🍽️';
   let h = `<h2>🍳 Cooking plan</h2><div class="card"><div class="row" style="gap:6px"><button class="btn sec" id="cp_prev" style="padding:8px 12px">‹</button><input type="date" id="cp_date" value="${cpDate}" class="grow"><button class="btn sec" id="cp_next" style="padding:8px 12px">›</button></div></div>`;
   if (cpDraft){
     h += `<div class="card" style="border-color:#9fd3b8"><b>✏️ ${p?'Edit':'New'} plan — ${cpDate}</b>
       <div class="sub">Type the plan, or paste the WhatsApp message and tap <b>Read pasted plan</b>.</div>
+      <label>📝 Note for today (optional — shown to all kitchen staff)</label><input id="cp_note" value="${esc(cpDraft.note||'')}" placeholder="e.g. Function order today, extra rice for lunch">
       <textarea id="cp_paste" rows="${cpPaste?8:2}" placeholder="Paste WhatsApp cooking plan here…"></textarea><button class="btn sec" id="cp_read" style="width:100%;margin-top:6px">📋 Read pasted plan</button></div>`;
     ['breakfast','lunch','snacks','dinner'].forEach(m=>{ const mm = cpDraft.meals[m];
       h += `<div class="card"><div class="row"><b class="grow">${icon(m)} ${m.toUpperCase()}</b>${mm?`<button class="btn danger" data-cpdm="${m}" style="padding:6px 10px">Remove</button>`:`<button class="btn sec" data-cpam="${m}" style="padding:6px 12px">+ Add</button>`}</div>`;
       if (mm){ mm.cooks.forEach((c,ci)=>{ h += `<div style="margin-top:8px;padding-top:6px;border-top:1px dashed #cfe0d8"><div class="row" style="gap:6px"><input class="cp_cn" data-m="${m}" data-c="${ci}" value="${esc(c.name)}" placeholder="Cook / master name" style="font-weight:700"><button class="btn danger" data-cpdc="${m}:${ci}" style="padding:6px 10px">✕</button></div>
-          ${c.items.map((i,ii)=>`<div class="row" style="gap:6px;margin-top:5px"><input class="cp_in" data-m="${m}" data-c="${ci}" data-i="${ii}" value="${esc(i.n)}" placeholder="Dish"><input class="cp_iq" data-m="${m}" data-c="${ci}" data-i="${ii}" value="${esc(i.q)}" placeholder="Qty / note" style="width:38%"><button class="btn danger" data-cpdi="${m}:${ci}:${ii}" style="padding:6px 9px">✕</button></div>`).join('')}
+          ${c.items.map((i,ii)=>`<div class="row" style="gap:6px;margin-top:5px"><input class="cp_in" data-m="${m}" data-c="${ci}" data-i="${ii}" value="${esc(i.n)}" placeholder="Dish"><input class="cp_iq" data-m="${m}" data-c="${ci}" data-i="${ii}" value="${esc(i.q)}" placeholder="Qty / note" style="width:38%"><button class="btn danger" data-cpdi="${m}:${ci}:${ii}" style="padding:6px 9px">✕</button></div><input class="cp_ic" data-m="${m}" data-c="${ci}" data-i="${ii}" value="${esc(i.c||'')}" placeholder="💬 Comment (optional) e.g. send small portion, don't grind" style="margin-top:3px;font-size:12.5px">`).join('')}
           <button class="btn sec" data-cpai="${m}:${ci}" style="margin-top:6px;padding:6px 12px">+ Add dish</button></div>`; });
         h += `<button class="btn sec" data-cpac="${m}" style="margin-top:8px">+ Add cook / master</button>`; }
       h += `</div>`; });
@@ -5268,12 +5323,12 @@ function renderCplan(){
     h += `<div class="empty">No cooking plan for this date yet.</div>${ed?`<button class="btn save" id="cp_new">+ Create cooking plan</button><button class="btn sec save" id="cp_copy">Copy from previous day</button>`:''}`;
   } else {
     const done = p.done||{}, seen = p.seen||{}; let tot = 0, dn = 0;
-    h += `<div class="sub" style="margin:4px 0 8px">${p.pub?'📣 Published '+attT(p.pub)+' by '+esc(p.by||''):'<span class="badge amber">Draft — not sent</span>'}</div>`;
+    h += `<div class="sub" style="margin:4px 0 8px">${p.pub?'📣 Published '+attT(p.pub)+' by '+esc(p.by||''):p.auto?'<span class="badge amber">Daily menu auto-loaded'+(p.from?' from '+esc(p.from):'')+' — office may still change it</span>':'<span class="badge amber">Draft — not sent</span>'}</div>${p.note?`<div class="notice note">📝 <div>${esc(p.note)}</div></div>`:''}`;
     ['breakfast','lunch','snacks','dinner'].forEach(m=>{ const mm = (p.meals||{})[m]; if (!mm) return;
       h += `<div class="card"><b>${icon(m)} ${m.toUpperCase()}</b>`;
       cpArr(mm.cooks).forEach((c,ci)=>{ const mine = ['cook','kitchen'].includes(me.role) && (me.name||'').split(' ')[0] && c.name.toLowerCase().includes((me.name||'').split(' ')[0].toLowerCase());
         h += `<div style="margin-top:8px;padding:6px 8px;border-radius:10px;${mine?'background:#EEF8F2;border:1px solid #9fd3b8':''}"><div style="font-weight:700">👨‍🍳 ${esc(c.name)}${mine?' <span class="badge">You</span>':''}</div>
-          ${cpArr(c.items).map((i,ii)=>{ const k = m+'_'+ci+'_'+ii, dd = done[k]; tot++; if (dd) dn++; return `<label class="row" style="gap:10px;margin:6px 0;align-items:flex-start"><input type="checkbox" data-cpdone="${k}" ${dd?'checked':''} ${ed||['cook','kitchen'].includes(me.role)?'':'disabled'} style="width:auto;margin-top:3px"><span class="grow" style="${dd?'text-decoration:line-through;color:#6b7a74':''}"><b>${esc(i.n)}</b>${i.q?' — '+esc(i.q):''}${dd?'<span class="sub" style="display:block">✔ '+esc(dd.by||'')+' '+attT(dd.ts)+'</span>':''}</span></label>`; }).join('')}</div>`; });
+          ${cpArr(c.items).map((i,ii)=>{ const k = m+'_'+ci+'_'+ii, dd = done[k]; tot++; if (dd) dn++; return `<label class="row" style="gap:10px;margin:6px 0;align-items:flex-start"><input type="checkbox" data-cpdone="${k}" ${dd?'checked':''} ${ed||['cook','kitchen'].includes(me.role)?'':'disabled'} style="width:auto;margin-top:3px"><span class="grow" style="${dd?'text-decoration:line-through;color:#6b7a74':''}"><b>${esc(i.n)}</b>${i.q?' — '+esc(i.q):''}${i.c?'<span class="sub" style="display:block;color:#a05a00">💬 '+esc(i.c)+'</span>':''}${dd?'<span class="sub" style="display:block">✔ '+esc(dd.by||'')+' '+attT(dd.ts)+'</span>':''}</span></label>`; }).join('')}</div>`; });
       h += `</div>`; });
     h += `<div class="card"><div class="row"><b class="grow">Cooked: ${dn} / ${tot}</b>${ed?'<button class="btn sec" id="cp_wa" style="padding:7px 12px">WhatsApp</button><button class="btn sec" id="cp_edit" style="padding:7px 12px;margin-left:6px">Edit</button>':''}</div>
       <div class="sub" style="margin-top:6px">${Object.values(seen).length?'👀 Seen by: '+Object.values(seen).map(x=>esc(x.name)).join(', '):'Nobody has marked this as seen yet.'}</div>${p.pub&&!seen[me.id]&&!ed?'<button class="btn save" id="cp_seen">👍 I have seen this plan</button>':''}</div>`;
@@ -5290,7 +5345,7 @@ function renderCplan(){
   el.querySelectorAll('[data-cpdone]').forEach(c=>c.onchange = ()=>db.ref(P+'cplan/'+cpDate+'/done/'+c.dataset.cpdone).set(c.checked ? { by:me.name, ts:Date.now() } : null));
   if (cpDraft){
     const grab = ()=>{ el.querySelectorAll('.cp_cn').forEach(i=>{ const c = cpDraft.meals[i.dataset.m]; if (c && c.cooks[+i.dataset.c]) c.cooks[+i.dataset.c].name = i.value; });
-      el.querySelectorAll('.cp_in').forEach(i=>{ const c = cpDraft.meals[i.dataset.m]; if (c) c.cooks[+i.dataset.c].items[+i.dataset.i].n = i.value; }); el.querySelectorAll('.cp_iq').forEach(i=>{ const c = cpDraft.meals[i.dataset.m]; if (c) c.cooks[+i.dataset.c].items[+i.dataset.i].q = i.value; }); };
+      el.querySelectorAll('.cp_in').forEach(i=>{ const c = cpDraft.meals[i.dataset.m]; if (c) c.cooks[+i.dataset.c].items[+i.dataset.i].n = i.value; }); el.querySelectorAll('.cp_iq').forEach(i=>{ const c = cpDraft.meals[i.dataset.m]; if (c) c.cooks[+i.dataset.c].items[+i.dataset.i].q = i.value; }); el.querySelectorAll('.cp_ic').forEach(i=>{ const c = cpDraft.meals[i.dataset.m]; if (c) c.cooks[+i.dataset.c].items[+i.dataset.i].c = i.value; }); if ($('cp_note')) cpDraft.note = $('cp_note').value; };
     const redo = f => ()=>{ grab(); f(); renderCplan(); };
     el.querySelectorAll('[data-cpam]').forEach(x=>x.onclick = redo(()=>{ cpDraft.meals[x.dataset.cpam] = { cooks:[{ name:'', items:[{ n:'', q:'' }] }] }; }));
     el.querySelectorAll('[data-cpdm]').forEach(x=>x.onclick = redo(()=>{ delete cpDraft.meals[x.dataset.cpdm]; }));
@@ -5300,9 +5355,9 @@ function renderCplan(){
     el.querySelectorAll('[data-cpdi]').forEach(x=>x.onclick = redo(()=>{ const [m,c,i] = x.dataset.cpdi.split(':'); cpDraft.meals[m].cooks[+c].items.splice(+i,1); }));
     b('cp_read').onclick = ()=>{ const t = $('cp_paste').value; if (!t.trim()){ alert('Paste the WhatsApp plan first.'); return; } const r = cpParse(t); const n = Object.values(r.meals).reduce((a,m)=>a+m.cooks.reduce((x,c)=>x+c.items.length,0),0); if (!n){ alert('Could not find any dishes. Check the format.'); return; }
       grab(); Object.entries(r.meals).forEach(([m,v])=>cpDraft.meals[m] = v); if (r.date && r.date!==cpDate) cpDate = r.date; renderCplan(); toast(n+' dishes read — please check and send'); };
-    const save = pub => { grab(); const meals = {}; Object.entries(cpDraft.meals).forEach(([m,v])=>{ const cooks = v.cooks.map(c=>({ name:c.name.trim()||'Kitchen', items:c.items.filter(i=>i.n.trim()).map(i=>({ n:i.n.trim(), q:i.q.trim() })) })).filter(c=>c.items.length); if (cooks.length) meals[m] = { cooks }; });
+    const save = pub => { grab(); const meals = {}; Object.entries(cpDraft.meals).forEach(([m,v])=>{ const cooks = v.cooks.map(c=>({ name:c.name.trim()||'Kitchen', items:c.items.filter(i=>i.n.trim()).map(i=>({ n:i.n.trim(), q:i.q.trim(), c:(i.c||'').trim() })) })).filter(c=>c.items.length); if (cooks.length) meals[m] = { cooks }; });
       if (!Object.keys(meals).length){ alert('Add at least one dish.'); return; }
-      const up = { meals, by:me.name, ts:Date.now() }; if (pub) up.pub = Date.now(); db.ref(P+'cplan/'+cpDate).update(up).then(()=>{ cpDraft = null; toast(pub?'Plan sent to kitchen staff':'Saved'); renderCplan(); }); };
+      const up = { meals, by:me.name, ts:Date.now(), auto:false, note:(cpDraft.note||'').trim()||null }; if (pub) up.pub = Date.now(); db.ref(P+'cplan/'+cpDate).update(up).then(()=>{ cpDraft = null; toast(pub?'Plan sent to kitchen staff':'Saved'); renderCplan(); }); };
     b('cp_pub').onclick = ()=>save(true); b('cp_save').onclick = ()=>save(false); b('cp_cancel').onclick = ()=>{ cpDraft = null; renderCplan(); };
   }
 }

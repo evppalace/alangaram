@@ -331,3 +331,15 @@ exports.mplanPreload = onSchedule({ schedule: '30 18 * * *', timeZone: 'Asia/Kol
   }
   if (made) await send(await tokensFor(v => HEADS.includes(v.role)), '🍽️ Tomorrow\'s meal plan is pre-loaded', `${made} meal menu${made > 1 ? 's' : ''} copied from earlier days. Review quantities, add-ons and Publish.`, '', { type: 'mplan' });
 });
+
+/* ---- Cooking plan: 6:30 PM pre-load tomorrow's daily menu (same weekday last week, else latest) and ask the office to review ---- */
+exports.cplanPreload = onSchedule({ schedule: '32 18 * * *', timeZone: 'Asia/Kolkata', region: REGION }, async () => {
+  const db = admin.database(), tm = istTomorrow(), wd = new Date(tm + 'T00:00:00Z').getUTCDay();
+  const all = (await db.ref('prod_cplan').once('value')).val() || {};
+  if (all[tm]) return;
+  const days = Object.keys(all).filter(d => d < tm && all[d] && all[d].meals).sort().reverse();
+  const pick = days.find(d => new Date(d + 'T00:00:00Z').getUTCDay() === wd) || days[0]; if (!pick) return;
+  const rec = { meals: all[pick].meals, auto: true, from: pick, ts: Date.now(), by: 'auto' };
+  const r = await db.ref('prod_cplan/' + tm).transaction(cur => cur ? undefined : rec);
+  if (r.committed) await send(await tokensFor(v => HEADS.includes(v.role)), '🍳 Tomorrow\'s cooking plan is pre-loaded', `Copied from ${pick}. Add comments, change quantities and tap Save & send.`, '', { type: 'cplan' });
+});
