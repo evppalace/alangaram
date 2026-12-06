@@ -541,6 +541,7 @@ details.more[open]>summary{margin-bottom:10px}
   <div class="page" id="p-mplan"></div>
   <div class="page" id="p-roster"></div>
   <div class="page" id="p-cstock"></div>
+  <div class="page" id="p-creq"></div>
   <div class="page" id="p-chat"></div>
   <div class="page" id="p-dresc"></div>
 
@@ -1241,13 +1242,13 @@ const ROLES = {
   kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','mplan','cplan','shift','prod','issue','meals','stock','plan','dishes','attend','chat','cstock'] },
   cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','mplan','cplan','shift','req','prod','issue','meals','dishes','attend','chat'] },
   driver:      { label:'Driver',             desc:'Trips',                         tabs:['home','attend','dresc','chat'] },
-  supervisor:  { label:'Counter Supervisor', desc:'Leads the counter: roster, duties, counter stock, driver pickup & arrival, receiving',tabs:['home','mplan','shift','meals','roster','cstock','client','attend','poster','chat'], site:true },
+  supervisor:  { label:'Counter Supervisor', desc:'Leads the counter: roster, duties, counter stock, driver pickup & arrival, receiving',tabs:['home','mplan','shift','meals','roster','cstock','client','attend','poster','chat','creq'], site:true },
   aggregator:  { label:'Aggregator / Client', desc:'Live view, ratings, feedback, escalation', tabs:['agg','aglive','agtaste','agrate','agesc','agrep','agcontact'], siteOpt:true },
-  dosamaster:  { label:'Dosa Master',        desc:'Raw material pick-up check, own counter',tabs:['home','shift','cstock','roster','attend','chat'], site:true },
-  counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','mplan','shift','meals','dishes','attend','chat','roster'], site:true }
+  dosamaster:  { label:'Dosa Master',        desc:'Raw material pick-up check, own counter',tabs:['home','shift','cstock','roster','attend','chat','creq'], site:true },
+  counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','mplan','shift','meals','dishes','attend','chat','roster','creq'], site:true }
 };
 const isPMrole = r => r==='prodmanager' || r==='opsmanager';
-const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], cyl:['🔥','Cylinders'], mplan:['🍽️','Meal plan'], roster:['📅','Roster'], cstock:['📦','Counter stock'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
+const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], cyl:['🔥','Cylinders'], mplan:['🍽️','Meal plan'], roster:['📅','Roster'], cstock:['📦','Counter stock'], creq:['🙋','Request'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
 const MEALS = ['breakfast','lunch','snacks','dinner'];
 const MEAL_ICON = {breakfast:'🌅', lunch:'🍛', snacks:'☕', dinner:'🌙'};
 const UNITS = ['kg','g','L','ml','nos','pack','box','bunch','pkt'];
@@ -1366,6 +1367,8 @@ function listenNow(){
   db.ref(P+'cplan').limitToLast(14).on('value', x=>{ cplanData = x.val()||{}; cpLoaded = true; try{ cpAutoLoad(); }catch(e){} renderAll(); }, ()=>{});
   db.ref(P+'roster').limitToLast(8).on('value', x=>{ rosterData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'duty').limitToLast(10).on('value', x=>{ dutyData = x.val()||{}; renderAll(); }, ()=>{});
+  db.ref(P+'creq').limitToLast(5).on('value', x=>{ creqData = x.val()||{}; renderAll(); }, ()=>{});
+  db.ref(P+'cstockDay').limitToLast(5).on('value', x=>{ cdayData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cstock').on('value', x=>{ cstockData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cindent').limitToLast(5).on('value', x=>{ cindentData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'mplan').limitToLast(40).on('value', x=>{ mplanData = x.val()||{}; renderAll(); }, ()=>{});
@@ -1435,6 +1438,7 @@ function renderAll(){
   if (can('mplan'))    renderMplan();
   if (can('roster'))   renderRoster();
   if (can('cstock'))   renderCstock();
+  if (can('creq'))     renderCreq();
   if (can('dresc'))    renderDresc();
   try{ drvGate(); }catch(e){}
   if (can('chat'))     { renderChatList(); chatListen(); } else { try{ chatBadge(); }catch(e){} }
@@ -1485,8 +1489,8 @@ const BIGACT = {
   store:[['purchase','🛒','Receive stock','Goods received from vendor'],['issue','📤','Issue to kitchen','Approved requirements'],['stock','📦','Check stock','Low & expiring items']],
   prodmanager:[['req','✅','Approvals','Approve cook requirements'],['prod','🍳','Production','Plan, QC & dispatch'],['plan','🗓️','Meal plan','Dishes & quantities']],
   supervisor:[['shift','🧾','Shift checklist','Check & approve the counter'],['meals','📍','Vehicle & receiving','Pickup, arrival, weighing, sales'],['cstock','📦','Counter stock','Stock room & tomorrow\'s order'],['roster','📅','Roster & duties','Shifts, vessel cleaning']],
-  dosamaster:[['shift','🥞','Raw materials','Picked from the kitchen'],['cstock','📦','Counter stock','Update stock & order for tomorrow'],['attend','🕒','Attendance','Sign in / out']],
-  counter:[['shift','🧾','Shift checklist','Bain marie, items, batter'],['meals','📍','Receive & weigh','Arrival QC, weighing, sales'],['dishes','🍛','Dishes','Dishes & recipes']],
+  dosamaster:[['creq','🙋','Request & stock count','Daily request, start / end of day count'],['shift','🥞','Raw materials','Picked from the kitchen'],['cstock','📦','Counter stock','Update stock & order for tomorrow'],['attend','🕒','Attendance','Sign in / out']],
+  counter:[['shift','🧾','Shift checklist','Bain marie, items, batter'],['creq','🙋','Request & stock count','Daily request, start / end of day count'],['meals','📍','Receive & weigh','Arrival QC, weighing, sales'],['dishes','🍛','Dishes','Dishes & recipes']],
   admin:[['prod','🍳','Production','Plan, QC & dispatch'],['req','✅','Approvals','Approve cook requirements'],['stock','📦','Check stock','Low & expiring items']]
 };
 BIGACT.opsmanager = BIGACT.prodmanager;
@@ -5249,6 +5253,7 @@ function renderCstock(){
   const lowN = items.filter(([id,i])=>i.min>0 && csQty(sid,id)!=null && csQty(sid,id)<=i.min).length;
   let h = `<h2>📦 Counter stock room</h2>`;
   if (visibleSites().length>1) h += `<div class="chips">${visibleSites().map(([k,s])=>`<div class="chip ${k===sid?'active':''}" data-css="${k}">${esc(s.name)}</div>`).join('')}</div>`;
+  if (['supervisor','admin','opsmanager','prodmanager'].includes(me.role)) h += creqPanel(sid, items);
   /* ---- tomorrow's order ---- */
   const st = ind ? (ind.packed ? ['📦 Packed by kitchen','#1b7a4b'] : ind.status==='sent' ? ['📨 Sent to kitchen','#2a4a9a'] : ['🟡 Waiting for supervisor','#8a5a00']) : ['Not placed yet','#8a5a00'];
   const draft = csInd[sid] || (ind && ind.lines ? JSON.parse(JSON.stringify(ind.lines)) : {}), canPlace = ed && !(ind && ind.status==='sent' && !csSup()), kitView = csKit() && !csSup() ;
@@ -5285,6 +5290,7 @@ function renderCstock(){
   }
   el.innerHTML = h;
   /* handlers */
+  creqBind(el, sid);
   el.querySelectorAll('[data-css]').forEach(c=>c.onclick=()=>{ csSite = c.dataset.css; csQ = {}; renderCstock(); });
   el.querySelectorAll('[data-csm]').forEach(c=>c.onclick=()=>{ csMode = c.dataset.csm; renderCstock(); });
   el.querySelectorAll('.csq').forEach(i=>i.oninput=()=>{ csQ[i.dataset.id] = i.value; });
@@ -5316,6 +5322,75 @@ function renderCstock(){
   const sv = $('cs_save'); if (sv) sv.onclick = ()=>writeInd({ status:(ind&&ind.status)||'requested' }, 'Saved');
   const sd = $('cs_send'); if (sd) sd.onclick = ()=>writeInd({ status:'sent', sentBy:me.name, sentTs:Date.now() }, '📨 Sent to kitchen & production manager');
   const pk = $('cs_pack'); if (pk) pk.onclick = ()=>db.ref(P+'cindent/'+tm+'/'+sid+'/packed').set({ by:me.name, ts:Date.now() }).then(()=>toast('Marked packed'));
+}
+
+/* ============ DAILY REQUEST + start/end-of-day stock count (counter cook / dosa master / assistants → supervisor issues from the stock room) ============ */
+let creqData = {}, cdayData = {}, crMeal = 'breakfast', crDay = 'today', crLines = {}, crNote = '', crUrgent = false, crDayMode = null, crCount = {};
+const CR_MEALS = ['breakfast','lunch','snacks','dinner'];
+const crDate = () => crDay==='tomorrow' ? csTm() : todayKey();
+const crDropHtml = (taken, items) => [['🥬 Vegetables',g=>g==='Vegetables'],['🛒 Groceries',g=>g==='Provisions'||g==='Flour & oil'],['🥞 Batter / eggs / chicken',g=>g!=='Vegetables'&&g!=='Provisions'&&g!=='Flour & oil']].map(([lab,f])=>`<select class="crAdd" style="margin-top:6px"><option value="">${lab} — select item…</option>${items.filter(([id,i])=>f(i.g)&&!taken[id]).map(([id,i])=>`<option value="${id}">${esc(i.n)} (${esc(i.u)})</option>`).join('')}</select>`).join('');
+const crSt = { requested:['🟡 Waiting for supervisor','#8a5a00'], issued:['✅ Issued','#1b7a4b'], rejected:['✖ Not issued','#b3261e'] };
+function renderCreq(){
+  const el = $('p-creq'); if (!el || !me) return;
+  if (el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { skippedRender = true; return; }
+  if ($('sheet').classList.contains('show')) return;
+  const sid = csSiteId(), items = csItems(), td = todayKey(), dd = crDate(), day = (((cdayData||{})[td]||{})[sid])||{};
+  if (!crDayMode) crDayMode = new Date().getHours()<15 ? 'open' : 'close';
+  const mine = Object.entries(((creqData||{})[td]||{})[sid]||{}).concat(Object.entries(((creqData||{})[csTm()]||{})[sid]||{})).filter(([,r])=>r.byId===me.id).sort((a,b)=>b[1].ts-a[1].ts);
+  let h = `<h2>🙋 Daily stock request</h2>`;
+  if (visibleSites().length>1) h += `<div class="chips">${visibleSites().map(([k,s])=>`<div class="chip ${k===sid?'active':''}" data-crs="${k}">${esc(s.name)}</div>`).join('')}</div>`;
+  /* --- start / end of day count --- */
+  const doneTxt = k => day[k] ? `✔ done ${attT(day[k].ts)} by ${esc(day[k].by||'')}` : 'not done yet';
+  h += `<div class="card" style="border-left:4px solid var(--green)"><b>📋 Daily stock count</b><div class="sub">Start of day: ${doneTxt('open')}<br>End of day: ${doneTxt('close')}</div>
+    <div class="chips" style="margin-top:6px"><div class="chip ${crDayMode==='open'?'active':''}" data-crm="open">🌅 Start of day</div><div class="chip ${crDayMode==='close'?'active':''}" data-crm="close">🌙 End of day</div></div>
+    <div class="sub">Type what is in the stock room now. Leave blank what you did not check.</div>
+    ${CS_GROUPS.concat([...new Set(items.map(([,i])=>i.g).filter(g=>g && !CS_GROUPS.includes(g)))]).map(g=>{ const rows = items.filter(([,i])=>i.g===g); if (!rows.length) return ''; return `<div style="margin-top:8px"><b>${g}</b>${rows.map(([id,i])=>`<div class="row" style="gap:8px;margin-top:5px"><div class="grow">${esc(i.n)}<span class="sub" style="display:inline"> · now ${csFmt(csQty(sid,id))} ${esc(i.u||'')}</span></div><input class="crc" data-id="${id}" type="number" inputmode="decimal" min="0" step="any" value="${crCount[id]!=null?crCount[id]:''}" style="width:80px"><span class="sub" style="margin:0;min-width:28px">${esc(i.u||'')}</span></div>`).join('')}</div>`; }).join('')}
+    <button class="btn save" id="cr_savecount">Save ${crDayMode==='open'?'start-of-day':'end-of-day'} count</button></div>`;
+  /* --- request --- */
+  const lines = Object.entries(crLines);
+  h += `<div class="card" style="border-left:4px solid var(--amber)"><b>📤 Request stock</b><div class="sub">Ask the supervisor to issue stock from the counter stock room.</div>
+    <div class="chips" style="margin-top:6px">${CR_MEALS.map(m=>`<div class="chip ${crMeal===m?'active':''}" data-crml="${m}">${MEAL_ICON[m]||''} ${m}</div>`).join('')}</div>
+    <div class="chips"><div class="chip ${crDay==='today'?'active':''}" data-crd="today">For today</div><div class="chip ${crDay==='tomorrow'?'active':''}" data-crd="tomorrow">For tomorrow</div></div>
+    ${lines.length ? lines.map(([id,l])=>`<div class="row" style="gap:8px;margin-top:6px"><div class="grow"><b>${esc(l.n)}</b><span class="sub" style="display:inline"> · in room ${csFmt(csQty(sid,id))} ${esc(l.u||'')}</span></div><input class="crq" data-id="${id}" type="number" inputmode="decimal" min="0" step="any" value="${l.q!=null?l.q:''}" style="width:80px"><span class="sub" style="margin:0;min-width:28px">${esc(l.u||'')}</span><button class="btn danger" data-crrm="${id}" style="padding:6px 9px">✕</button></div>`).join('') : '<div class="sub" style="margin-top:6px">Pick items from the lists below.</div>'}
+    ${crDropHtml(crLines, items)}
+    <input id="cr_note" placeholder="Note (optional)" value="${esc(crNote)}" style="margin-top:6px">
+    <label class="row" style="gap:8px;margin-top:6px"><input type="checkbox" id="cr_urg" ${crUrgent?'checked':''} style="width:auto"> <span>🔴 Urgent</span></label>
+    <button class="btn save" id="cr_send">📤 Send request for ${esc(crMeal)}</button></div>`;
+  h += `<h2>My requests</h2>${mine.length ? mine.map(([id,r])=>{ const st = crSt[r.status]||crSt.requested; return `<div class="card"><div class="row"><b class="grow">${MEAL_ICON[r.meal]||''} ${esc(r.meal)} · ${esc(r.forDate||'')}</b><b style="color:${st[1]};font-size:12px">${st[0]}</b></div><div class="sub">${Object.values(r.issued&&r.issued.lines||r.lines||{}).map(l=>esc(l.n)+' '+l.q+esc(l.u||'')).join(', ')}</div>${r.issued?`<div class="sub">Issued by ${esc(r.issued.by||'')} ${attT(r.issued.ts)}</div>`:''}${r.note2?`<div class="sub">📝 ${esc(r.note2)}</div>`:''}</div>`; }).join('') : '<div class="empty">No requests yet.</div>'}`;
+  el.innerHTML = h;
+  el.querySelectorAll('[data-crs]').forEach(c=>c.onclick=()=>{ csSite = c.dataset.crs; renderCreq(); });
+  el.querySelectorAll('[data-crm]').forEach(c=>c.onclick=()=>{ crDayMode = c.dataset.crm; renderCreq(); });
+  el.querySelectorAll('.crc').forEach(i=>i.oninput=()=>{ crCount[i.dataset.id] = i.value; });
+  $('cr_savecount').onclick = ()=>{ const jobs = Object.entries(crCount).filter(([,v])=>v!=='' && v!=null && +v>=0), now = Date.now(), mode = crDayMode; if (!jobs.length){ alert('Type at least one count.'); return; }
+    Promise.all(jobs.map(([id,v])=>db.ref(P+'cstock/'+sid+'/'+id).transaction(()=>({ q:Math.round(+v*100)/100, ts:now, by:me.name })).then(()=>db.ref(P+'cstockLog/'+td+'/'+sid).push({ id, t:mode, q:+v, by:me.name, ts:now }))))
+      .then(()=>db.ref(P+'cstockDay/'+td+'/'+sid+'/'+mode).set({ ts:now, by:me.name, n:jobs.length })).then(()=>{ crCount = {}; toast((mode==='open'?'Start-of-day':'End-of-day')+' count saved'); renderCreq(); }); };
+  el.querySelectorAll('[data-crml]').forEach(c=>c.onclick=()=>{ crMeal = c.dataset.crml; renderCreq(); });
+  el.querySelectorAll('[data-crd]').forEach(c=>c.onclick=()=>{ crDay = c.dataset.crd; renderCreq(); });
+  el.querySelectorAll('.crq').forEach(i=>i.oninput=()=>{ if (crLines[i.dataset.id]) crLines[i.dataset.id].q = i.value; });
+  el.querySelectorAll('[data-crrm]').forEach(b=>b.onclick=()=>{ delete crLines[b.dataset.crrm]; renderCreq(); });
+  el.querySelectorAll('.crAdd').forEach(sel=>sel.onchange=()=>{ if (!sel.value) return; sel.blur(); const it = items.find(x=>x[0]===sel.value)[1]; crLines[sel.value] = { q:'', n:it.n, u:it.u }; renderCreq(); });
+  $('cr_note').oninput = ()=>{ crNote = $('cr_note').value; }; $('cr_urg').onchange = ()=>{ crUrgent = $('cr_urg').checked; };
+  $('cr_send').onclick = ()=>{ const L = {}; Object.entries(crLines).forEach(([id,l])=>{ if (+l.q>0) L[id] = { q:+l.q, n:l.n, u:l.u }; }); if (!Object.keys(L).length){ alert('Add at least one item with a quantity.'); return; }
+    db.ref(P+'creq/'+dd+'/'+sid).push({ meal:crMeal, forDate:dd, lines:L, note:crNote.trim()||null, urgent:crUrgent||null, by:me.name, byId:me.id, role:me.role, ts:Date.now(), status:'requested', siteId:sid }).then(()=>{ crLines = {}; crNote = ''; crUrgent = false; toast('Request sent to the supervisor'); renderCreq(); }); };
+}
+/* supervisor: requests waiting to be issued from the stock room (rendered inside the Counter stock page) */
+function creqPanel(sid, items){
+  const rows = []; [todayKey(), csTm()].forEach(d=>Object.entries(((creqData||{})[d]||{})[sid]||{}).forEach(([id,r])=>rows.push([d,id,r]))); rows.sort((a,b)=>(a[2].status==='requested'?0:1)-(b[2].status==='requested'?0:1) || b[2].ts-a[2].ts);
+  const sup = csSup() && ['supervisor','admin','opsmanager','prodmanager'].includes(me.role), dayR = (((cdayData||{})[todayKey()]||{})[sid])||{};
+  const pend = rows.filter(([,,r])=>r.status==='requested').length;
+  return `<div class="card" style="border-left:4px solid var(--blue,#2a4a9a)"><div class="row"><b class="grow">🙋 Stock requests</b>${pend?`<span class="badge amber">${pend} waiting</span>`:''}</div>
+    <div class="sub">Start of day: ${dayR.open?'✔ '+attT(dayR.open.ts)+' · '+esc(dayR.open.by||''):'<b>not counted</b>'}<br>End of day: ${dayR.close?'✔ '+attT(dayR.close.ts)+' · '+esc(dayR.close.by||''):'not counted'}</div>
+    ${rows.length ? rows.slice(0,12).map(([d,id,r])=>{ const st = crSt[r.status]||crSt.requested; return `<div style="margin-top:10px;padding-top:8px;border-top:1px dashed #cfe0d8"><div class="row"><b class="grow">${MEAL_ICON[r.meal]||''} ${esc(r.meal)} · ${d===todayKey()?'today':'tomorrow'} ${r.urgent?'🔴':''}</b><b style="color:${st[1]};font-size:12px">${st[0]}</b></div><div class="sub">By ${esc(r.by||'')} ${attT(r.ts)}${r.note?' · 📝 '+esc(r.note):''}</div>
+      ${Object.entries((r.issued&&r.issued.lines)||r.lines||{}).map(([iid,l])=>`<div class="row" style="gap:8px;margin-top:5px"><div class="grow">${esc(l.n)}<span class="sub" style="display:inline"> · in room ${csFmt(csQty(sid,iid))} ${esc(l.u||'')}</span></div>${sup&&r.status==='requested'?`<input class="cqi" data-r="${d}|${id}" data-id="${iid}" type="number" inputmode="decimal" min="0" step="any" value="${l.q}" style="width:76px">`:`<b>${l.q}</b>`}<span class="sub" style="margin:0;min-width:26px">${esc(l.u||'')}</span></div>`).join('')}
+      ${sup&&r.status==='requested'?`<div class="two" style="margin-top:8px"><button class="btn save" data-cqissue="${d}|${id}">✓ Issue from stock room</button><button class="btn danger" data-cqno="${d}|${id}">✖ Reject</button></div>`:''}</div>`; }).join('') : '<div class="sub" style="margin-top:6px">No requests today.</div>'}</div>`;
+}
+function creqBind(el, sid){
+  el.querySelectorAll('[data-cqissue]').forEach(b=>b.onclick=()=>{ const [d,id] = b.dataset.cqissue.split('|'), r = (((creqData||{})[d]||{})[sid]||{})[id]; if (!r) return; const L = {}; let short = [];
+    el.querySelectorAll('.cqi').forEach(i=>{ if (i.dataset.r===d+'|'+id){ const q = +i.value; if (q>0){ const l = r.lines[i.dataset.id]; L[i.dataset.id] = { q, n:l.n, u:l.u }; const have = csQty(sid,i.dataset.id); if (have!=null && q>have) short.push(l.n); } } });
+    if (!Object.keys(L).length){ alert('Nothing to issue.'); return; } if (short.length && !confirm('Stock room shows less than requested for: '+short.join(', ')+'.\nIssue anyway?')) return; const now = Date.now();
+    Promise.all(Object.entries(L).map(([iid,l])=>db.ref(P+'cstock/'+sid+'/'+iid).transaction(cur=>({ q:Math.max(0,Math.round(((cur&&cur.q!=null?+cur.q:0)-l.q)*100)/100), ts:now, by:me.name })).then(()=>db.ref(P+'cstockLog/'+todayKey()+'/'+sid).push({ id:iid, t:'issue', q:l.q, by:me.name, ts:now, to:r.by }))))
+      .then(()=>db.ref(P+'creq/'+d+'/'+sid+'/'+id).update({ status:'issued', issued:{ by:me.name, ts:now, lines:L } })).then(()=>toast('Issued — stock room updated')); });
+  el.querySelectorAll('[data-cqno]').forEach(b=>b.onclick=()=>{ const [d,id] = b.dataset.cqno.split('|'), why = prompt('Reason (shown to the requester)', 'Not in stock'); if (why==null) return; db.ref(P+'creq/'+d+'/'+sid+'/'+id).update({ status:'rejected', note2:why, rejectedBy:me.name, rejectedTs:Date.now() }); });
 }
 
 /* ============ MEAL PLAN (menu per counter & meal — pre-loaded daily, editable, shared) ============ */

@@ -399,3 +399,21 @@ exports.counterStockCheck = onSchedule({ schedule: '30 17 * * *', timeZone: 'Asi
     if (low.length) await send(await tokensFor(v => supOf(sid)(v) || v.role === 'dosamaster' && (v.siteId === sid || v.siteId === 'all')), `⚠️ Counter stock low — ${(sites[sid] || {}).name || sid}`, low.slice(0, 7).join(', ') + (low.length > 7 ? '…' : ''), '', { type: 'cstock', tab: 'cstock' });
   }
 });
+
+/* Daily request (prod_creq) + start/end-of-day stock count reminders */
+exports.onCreqCreate = onValueCreated(opt('/prod_creq/{date}/{site}/{id}'), async ev => {
+  const r = ev.data.val() || {}, { site } = ev.params, sn = await siteName(site), n = Object.keys(r.lines || {}).length;
+  await send(await tokensFor(supOf(site)), `🙋 ${r.urgent ? 'URGENT ' : ''}${(r.meal || 'daily')} request — ${sn}`, `${r.by || 'Staff'} needs ${n} item${n === 1 ? '' : 's'}: ${Object.values(r.lines || {}).slice(0, 4).map(l => `${l.n || ''} ${l.q}${l.u || ''}`).join(', ')}${n > 4 ? '…' : ''}`, '', { type: 'creq', tab: 'cstock', loud: '1' });
+});
+exports.onCreqUpdate = onValueWritten(opt('/prod_creq/{date}/{site}/{id}'), async ev => {
+  const a = ev.data.before.val(), b = ev.data.after.val(); if (!a || !b || a.status === b.status || !b.byId) return;
+  if (b.status !== 'issued' && b.status !== 'rejected') return;
+  await send(await tokensFor((v, uid) => uid === b.byId), b.status === 'issued' ? '✅ Your stock request is issued' : '❌ Stock request rejected', b.status === 'issued' ? `Your ${b.meal || ''} request was issued from the counter stock room.` : `${b.note2 || 'Not available'}`, '', { type: 'creq', tab: 'creq' });
+});
+const cstockRemind = (kind, hour) => onSchedule({ schedule: `0 ${hour} * * *`, timeZone: 'Asia/Kolkata', region: REGION }, async () => {
+  const db = admin.database(), d = istDate(), [sites, day] = await Promise.all(['prod_sites', 'prod_cstockDay/' + d].map(p => db.ref(p).once('value').then(s => s.val() || {})));
+  for (const [sid, st] of Object.entries(sites)) { if (st.active === false || (day[sid] || {})[kind]) continue;
+    await send(await tokensFor(v => ['dosamaster', 'counter'].includes(v.role) && (v.siteId === sid || v.siteId === 'all')), kind === 'open' ? `📋 Start-of-day stock count — ${st.name}` : `📋 End-of-day stock count — ${st.name}`, 'Count the counter stock and save it in the Request tab.', '', { type: 'cday', tab: 'creq', loud: '1' }); }
+});
+exports.cstockOpenRemind = cstockRemind('open', 9);
+exports.cstockCloseRemind = cstockRemind('close', 21);

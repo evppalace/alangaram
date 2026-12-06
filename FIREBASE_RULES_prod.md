@@ -75,3 +75,10 @@ To restore a backup: Firebase console -> Realtime Database -> the prod_ nodes ->
 ## Counter -> Kitchen order screen (onebyte-orders.html)
 Needs the `prod_orders` line above (it is already in the block). Orders are stored per day and counter:
 prod_orders/<YYYY-MM-DD>/<counterId>/o/<orderId>, with a daily token counter at .../<counterId>/n.
+
+### Daily request & start/end-of-day count
+`prod_creq` and `prod_cstockDay` — add under the same open rules as `prod_cstock`:
+```
+"prod_creq": { ".read": true, ".write": true },
+"prod_cstockDay": { ".read": true, ".write": true }
+```
