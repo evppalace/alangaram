@@ -79,8 +79,8 @@ exports.onSessionTimes = onValueWritten(opt('/prod_sessions/{sid}'), async ev =>
 const roleIn = (roles, loudRoles, site) => v => roles.includes(v.role) && (!['supervisor', 'counter'].includes(v.role) || v.siteId === 'all' || !site || v.siteId === site);
 const HAND = {
   planned: ['🗓️ Plan sent to kitchen', ['kitchen', 'cook', 'store', 'prodmanager', 'opsmanager', 'admin'], ['kitchen', 'cook']],
-  cookStart: ['🍳 Cooking started', ['prodmanager', 'opsmanager', 'store', 'admin', 'driver', 'supervisor', 'counter'], []],
-  prodDone: ['✅ Cooking complete — ready for QC', ['prodmanager', 'opsmanager', 'driver', 'supervisor', 'counter', 'admin', 'kitchen', 'cook'], ['prodmanager', 'opsmanager', 'driver']],
+  cookStart: ['🍳 Cooking started', ['prodmanager', 'opsmanager', 'store', 'admin', 'driver'], []],
+  prodDone: ['✅ Cooking complete — ready for QC', ['prodmanager', 'opsmanager', 'driver', 'admin', 'kitchen', 'cook'], ['prodmanager', 'opsmanager', 'driver']],
   packed: ['📦 Packed', ['driver', 'prodmanager', 'opsmanager', 'kitchen', 'cook', 'admin'], ['driver']],
   loaded: ['🚛 Loaded in vehicle', ['driver', 'prodmanager', 'opsmanager', 'supervisor', 'counter', 'admin', 'kitchen', 'cook'], ['driver']],
   counterLoaded: ['🍽️ Loaded into food counter', ['prodmanager', 'opsmanager', 'kitchen', 'cook', 'admin', 'supervisor', 'counter', 'store'], []]
@@ -260,7 +260,7 @@ exports.reminderTick = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Asia
 exports.onCplanWrite = onValueWritten(opt('/prod_cplan/{date}'), async ev => {
   const a = ev.data.before.val() || {}, b = ev.data.after.val(); if (!b || !b.pub || b.pub === a.pub) return;
   const meals = Object.keys(b.meals || {}), n = meals.reduce((s, m) => s + Object.values(b.meals[m].cooks || {}).reduce((x, c) => x + Object.values(c.items || {}).length, 0), 0);
-  await send(await tokensFor(v => ['admin', 'opsmanager', 'prodmanager', 'kitchen', 'cook', 'store'].includes(v.role) || v.role === 'supervisor'), `🍳 Cooking plan ${ev.params.date}${a.pub ? ' (updated)' : ''}`, `${meals.join(' + ')} · ${n} dishes · by ${b.by || 'office'}`, '', { type: 'cplan', loud: '1' });
+  await send(await tokensFor(v => ['admin', 'opsmanager', 'prodmanager', 'kitchen', 'cook', 'store'].includes(v.role)), `🍳 Cooking plan ${ev.params.date}${a.pub ? ' (updated)' : ''}`, `${meals.join(' + ')} · ${n} dishes · by ${b.by || 'office'}`, '', { type: 'cplan', loud: '1' });
 });
 
 /* ---- Attendance: sign-in / sign-out alerts to admin & heads (and the site supervisor) ---- */
@@ -281,7 +281,9 @@ exports.onAttendanceSeg = onValueWritten(opt('/prod_attendance/{date}/{uid}/segs
 /* Not signed in 30 minutes after shift start -> admin & heads (runs inside reminderTick's 5-minute schedule) */
 exports.absentCheck = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Asia/Kolkata', region: REGION }, async () => {
   const db = admin.database(), today = istDate(), ist = new Date(Date.now() + 330 * 60000), nowMin = ist.getUTCHours() * 60 + ist.getUTCMinutes();
-  const [cfg, users, att, sent] = await Promise.all(['prod_settings', 'prod_users', 'prod_attendance/' + today, 'prod_settings/absentSent/' + today].map(p => db.ref(p).once('value').then(x => x.val() || {})));
+  const mon = new Date(ist.getTime() - ((ist.getUTCDay() + 6) % 7) * 86400000).toISOString().slice(0, 10), ridx = (ist.getUTCDay() + 6) % 7;
+  const [cfg, users, att, sent, roster] = await Promise.all(['prod_settings', 'prod_users', 'prod_attendance/' + today, 'prod_settings/absentSent/' + today, 'prod_roster/' + mon].map(p => db.ref(p).once('value').then(x => x.val() || {})));
+  const rv = id => { for (const s of Object.values(roster)) { const v = s && s[id] && s[id][ridx]; if (v) return v; } return null; };
   const wd = ist.getUTCDay(), offSet = cfg.attOffSet, offDays = offSet ? Object.keys(offSet).filter(k => /^d\d$/.test(k)).map(k => +k[1]) : [0];
   if ((cfg.attHolidays || {})[today] || offDays.includes(wd)) return;
   const shifts = Object.assign({ A: { n: 'Shift A', s: '07:00', e: '17:00' }, B: { n: 'Shift B', s: '12:30', e: '22:30' } }, cfg.attShifts || {});
@@ -289,7 +291,7 @@ exports.absentCheck = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Asia/
     if (sent[k]) continue; const [h, m] = sh.s.split(':').map(Number), at = h * 60 + m + 30;
     if (nowMin < at || nowMin > at + 14) continue;
     await db.ref('prod_settings/absentSent/' + today + '/' + k).set(Date.now());
-    const miss = Object.entries(users).filter(([id, u]) => u && u.shift === k && !Object.values((att[id] || {}).segs || {}).some(g => g.i)).map(([, u]) => u.name);
+    const miss = Object.entries(users).filter(([id, u]) => u && (rv(id) === 'off' ? false : (rv(id) || u.shift) === k) && !Object.values((att[id] || {}).segs || {}).some(g => g.i)).map(([, u]) => u.name);
     if (miss.length) await send(await tokensFor(v => HEADS.includes(v.role)), `⚠ ${miss.length} not signed in — ${sh.n || k} (${sh.s})`, miss.slice(0, 8).join(', ') + (miss.length > 8 ? ' +' + (miss.length - 8) : ''), '', { type: 'attendance', tab: 'attend', loud: '1' });
   }
 });
@@ -366,4 +368,34 @@ exports.lowStockCheck = onSchedule({ schedule: '0 8,16 * * *', timeZone: 'Asia/K
   if (!low.length && !cylLow) return;
   const parts = []; if (low.length) parts.push(`${low.length} item${low.length > 1 ? 's' : ''} low: ${low.slice(0, 6).join(', ')}${low.length > 6 ? '…' : ''}`); if (cylLow) parts.push(`🔥 only ${cylNumF(last.unused)} full cylinder${cylNumF(last.unused) === 1 ? '' : 's'} left`);
   await send(await tokensFor(v => STOCKERS.includes(v.role)), '⚠️ Stock running low', parts.join(' · '), '', { type: 'lowstock', tab: 'stock' });
+});
+
+
+/* ---- Roster duty assigned -> that staff member ---- */
+exports.onDutyCreate = onValueCreated(opt('/prod_duty/{date}/{site}/{id}'), async ev => {
+  const d = ev.data.val(); if (!d || !d.uid) return;
+  await send(await tokensFor((v, uid) => uid === d.uid), `🧹 Duty for you — ${d.n}`, `${ev.params.date}${d.t ? ' · ' + d.t : ''} · assigned by ${d.by || 'supervisor'}`, '', { type: 'duty', tab: 'roster' });
+});
+
+/* ---- Counter stock room: tomorrow's order  (dosa master -> supervisor -> kitchen & production manager -> packed) ---- */
+const supOf = site => v => v.role === 'supervisor' && (v.siteId === 'all' || !v.siteId || v.siteId === site);
+exports.onIndentWrite = onValueWritten(opt('/prod_cindent/{date}/{site}'), async ev => {
+  const a = ev.data.before.val() || {}, b = ev.data.after.val(); if (!b) return;
+  const { date, site } = ev.params, sn = await siteName(site), n = Object.keys(b.lines || {}).length;
+  if (b.status === 'requested' && (a.status !== 'requested' || a.ts !== b.ts)) await send(await tokensFor(supOf(site)), `📤 Order for ${date} — ${sn}`, `${b.by || 'Dosa master'} placed ${n} item${n === 1 ? '' : 's'}. Check and send to the kitchen.`, '', { type: 'indent', tab: 'cstock', loud: '1' });
+  if (b.status === 'sent' && a.status !== 'sent') await send(await tokensFor(v => ['kitchen', 'prodmanager', 'opsmanager', 'store', 'admin'].includes(v.role)), `🛒 Counter order for ${date} — ${sn}`, `${n} item${n === 1 ? '' : 's'}: ${Object.values(b.lines || {}).slice(0, 5).map(l => `${l.n || ''} ${l.q}${l.u || ''}`).join(', ')}${n > 5 ? '…' : ''}`, '', { type: 'indent', tab: 'cstock', loud: '1' });
+  if (b.packed && !a.packed) await send(await tokensFor(v => supOf(site)(v) || v.role === 'dosamaster' && (v.siteId === site || v.siteId === 'all')), `📦 Order packed — ${sn}`, `Kitchen packed tomorrow's order (${b.packed.by || ''}). It comes in the morning vehicle.`, '', { type: 'indent', tab: 'cstock' });
+});
+/* 5 PM: remind dosa master & supervisor if tomorrow's order is not placed; 5:30 PM: stock room items at/below minimum */
+exports.cindentRemind = onSchedule({ schedule: '0 17 * * *', timeZone: 'Asia/Kolkata', region: REGION }, async () => {
+  const db = admin.database(), tm = istTomorrow(), [sites, ind] = await Promise.all(['prod_sites', 'prod_cindent/' + tm].map(p => db.ref(p).once('value').then(s => s.val() || {})));
+  for (const [sid, st] of Object.entries(sites)) { if (st.active === false || ind[sid]) continue;
+    await send(await tokensFor(v => supOf(sid)(v) || (v.role === 'dosamaster' && (v.siteId === sid || v.siteId === 'all'))), `🛒 Order for tomorrow — ${st.name}`, 'Check the counter stock and place tomorrow\'s batter, vegetables & groceries order.', '', { type: 'indent', tab: 'cstock', loud: '1' }); }
+});
+exports.counterStockCheck = onSchedule({ schedule: '30 17 * * *', timeZone: 'Asia/Kolkata', region: REGION }, async () => {
+  const db = admin.database(), [cfg, stock, sites] = await Promise.all(['prod_settings/cstockItems', 'prod_cstock', 'prod_sites'].map(p => db.ref(p).once('value').then(s => s.val() || {})));
+  for (const [sid, cur] of Object.entries(stock)) {
+    const low = Object.entries(cfg).filter(([id, i]) => i && i.min > 0 && cur[id] && cur[id].q != null && +cur[id].q <= i.min).map(([id, i]) => `${i.n} ${cur[id].q}${i.u || ''}`);
+    if (low.length) await send(await tokensFor(v => supOf(sid)(v) || v.role === 'dosamaster' && (v.siteId === sid || v.siteId === 'all')), `⚠️ Counter stock low — ${(sites[sid] || {}).name || sid}`, low.slice(0, 7).join(', ') + (low.length > 7 ? '…' : ''), '', { type: 'cstock', tab: 'cstock' });
+  }
 });

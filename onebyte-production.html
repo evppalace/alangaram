@@ -539,6 +539,8 @@ details.more[open]>summary{margin-bottom:10px}
   <div class="page" id="p-cplan"></div>
   <div class="page" id="p-poster"></div>
   <div class="page" id="p-mplan"></div>
+  <div class="page" id="p-roster"></div>
+  <div class="page" id="p-cstock"></div>
   <div class="page" id="p-chat"></div>
   <div class="page" id="p-dresc"></div>
 
@@ -1232,20 +1234,20 @@ const SETUP_PIN = "1234"; // works only until the first Admin user is created
 const P = 'prod_'; // all data of this module lives under prod_* in Firebase, separate from the old sales data
 
 const ROLES = {
-  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat'] },
-  opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
-  prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
-  store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','mplan','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat'] },
-  kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','mplan','cplan','shift','prod','issue','meals','stock','plan','dishes','attend','chat'] },
+  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat','roster','cstock'] },
+  opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock'] },
+  prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock'] },
+  store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','mplan','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat','cstock'] },
+  kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','mplan','cplan','shift','prod','issue','meals','stock','plan','dishes','attend','chat','cstock'] },
   cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','mplan','cplan','shift','req','prod','issue','meals','dishes','attend','chat'] },
   driver:      { label:'Driver',             desc:'Trips',                         tabs:['home','attend','dresc','chat'] },
-  supervisor:  { label:'Site Supervisor',    desc:'Trips & receiving, own counter, client escalations',tabs:['home','mplan','shift','meals','dishes','client','attend','cplan','poster','chat'], site:true },
+  supervisor:  { label:'Counter Supervisor', desc:'Leads the counter: roster, duties, counter stock, driver pickup & arrival, receiving',tabs:['home','mplan','shift','meals','roster','cstock','client','attend','poster','chat'], site:true },
   aggregator:  { label:'Aggregator / Client', desc:'Live view, ratings, feedback, escalation', tabs:['agg','aglive','agtaste','agrate','agesc','agrep','agcontact'], siteOpt:true },
-  dosamaster:  { label:'Dosa Master',        desc:'Raw material pick-up check, own counter',tabs:['home','shift','attend','chat'], site:true },
-  counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','mplan','shift','meals','dishes','attend','chat'], site:true }
+  dosamaster:  { label:'Dosa Master',        desc:'Raw material pick-up check, own counter',tabs:['home','shift','cstock','roster','attend','chat'], site:true },
+  counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','mplan','shift','meals','dishes','attend','chat','roster'], site:true }
 };
 const isPMrole = r => r==='prodmanager' || r==='opsmanager';
-const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], cyl:['🔥','Cylinders'], mplan:['🍽️','Meal plan'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
+const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], cyl:['🔥','Cylinders'], mplan:['🍽️','Meal plan'], roster:['📅','Roster'], cstock:['📦','Counter stock'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
 const MEALS = ['breakfast','lunch','snacks','dinner'];
 const MEAL_ICON = {breakfast:'🌅', lunch:'🍛', snacks:'☕', dinner:'🌙'};
 const UNITS = ['kg','g','L','ml','nos','pack','box','bunch','pkt'];
@@ -1362,6 +1364,10 @@ function listenNow(){
   bind('recipes', v=>recipes=v);
   db.ref(P+'shift').limitToLast(7).on('value', x=>{ shiftData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cplan').limitToLast(14).on('value', x=>{ cplanData = x.val()||{}; cpLoaded = true; try{ cpAutoLoad(); }catch(e){} renderAll(); }, ()=>{});
+  db.ref(P+'roster').limitToLast(8).on('value', x=>{ rosterData = x.val()||{}; renderAll(); }, ()=>{});
+  db.ref(P+'duty').limitToLast(10).on('value', x=>{ dutyData = x.val()||{}; renderAll(); }, ()=>{});
+  db.ref(P+'cstock').on('value', x=>{ cstockData = x.val()||{}; renderAll(); }, ()=>{});
+  db.ref(P+'cindent').limitToLast(5).on('value', x=>{ cindentData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'mplan').limitToLast(40).on('value', x=>{ mplanData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cyl').limitToLast(31).on('value', x=>{ cylData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'poster').limitToLast(10).on('value', x=>{ posterData = x.val()||{}; renderAll(); }, ()=>{});
@@ -1427,6 +1433,8 @@ function renderAll(){
   if (can('cplan'))    renderCplan();
   if (can('poster'))   renderPoster();
   if (can('mplan'))    renderMplan();
+  if (can('roster'))   renderRoster();
+  if (can('cstock'))   renderCstock();
   if (can('dresc'))    renderDresc();
   try{ drvGate(); }catch(e){}
   if (can('chat'))     { renderChatList(); chatListen(); } else { try{ chatBadge(); }catch(e){} }
@@ -1476,8 +1484,8 @@ const BIGACT = {
   kitchen:[['cplan','🍳','Cooking plan','Today\'s menu from the office'],['shift','🛒','Evening order','Milk, curd, eggs, vegetables'],['prod','🍳','Start cooking',"Today's dishes & quantities"],['issue','📤','Issue to kitchen','Approved requirements'],['meals','🚚','Meals','Meals & dispatch']],
   store:[['purchase','🛒','Receive stock','Goods received from vendor'],['issue','📤','Issue to kitchen','Approved requirements'],['stock','📦','Check stock','Low & expiring items']],
   prodmanager:[['req','✅','Approvals','Approve cook requirements'],['prod','🍳','Production','Plan, QC & dispatch'],['plan','🗓️','Meal plan','Dishes & quantities']],
-  supervisor:[['shift','🧾','Shift checklist','Check & approve the counter'],['meals','📍','Receive & weigh','Arrival QC, weighing, sales'],['dishes','🍛','Dishes','Dishes & recipes']],
-  dosamaster:[['shift','🥞','Raw materials','Picked from the kitchen'],['attend','🕒','Attendance','Sign in / out']],
+  supervisor:[['shift','🧾','Shift checklist','Check & approve the counter'],['meals','📍','Vehicle & receiving','Pickup, arrival, weighing, sales'],['cstock','📦','Counter stock','Stock room & tomorrow\'s order'],['roster','📅','Roster & duties','Shifts, vessel cleaning']],
+  dosamaster:[['shift','🥞','Raw materials','Picked from the kitchen'],['cstock','📦','Counter stock','Update stock & order for tomorrow'],['attend','🕒','Attendance','Sign in / out']],
   counter:[['shift','🧾','Shift checklist','Bain marie, items, batter'],['meals','📍','Receive & weigh','Arrival QC, weighing, sales'],['dishes','🍛','Dishes','Dishes & recipes']],
   admin:[['prod','🍳','Production','Plan, QC & dispatch'],['req','✅','Approvals','Approve cook requirements'],['stock','📦','Check stock','Low & expiring items']]
 };
@@ -1785,7 +1793,7 @@ function renderMeals(){
     (MEALS.filter(m=>(site.meals||[]).includes(m))).forEach(meal=>{
       const sid = sidOf(mDate,siteId,meal), s = sessions[sid], st = stageOf(s);
       cards.push(`<div class="card" data-open="${sid}" style="cursor:pointer"><div class="row"><div style="font-size:26px">${MEAL_ICON[meal]}</div>
-        <div class="grow"><b>${logoImg(site,24)}${esc(site.name)} — ${meal}</b><div class="sub">${s?esc(st.label)+(st.n? ' · '+hm(lastStamp(s)):''):'Not started'}</div>${wfLine(sid,s)}</div>
+        <div class="grow"><b>${logoImg(site,24)}${esc(site.name)} — ${meal}</b><div class="sub">${s?esc(['supervisor','counter'].includes(me.role)&&st.n<4?'In kitchen':st.label)+(st.n>=4? ' · '+hm(lastStamp(s)):''):'Not started'}</div>${wfLine(sid,s)}</div>
         <div style="text-align:right"><div class="qty" style="font-size:14px;color:${st.n>=9?'var(--green)':st.n?'var(--amber)':'var(--muted)'}">${st.n}/9</div></div></div>
         <div style="height:5px;background:var(--line);border-radius:9px;margin-top:9px"><div style="height:5px;border-radius:9px;background:var(--green);width:${st.n/9*100}%"></div></div></div>`);
     });
@@ -1845,7 +1853,7 @@ function renderSession0(el){
     <div class="grow"><b>${logoImg(site,26)}${MEAL_ICON[meal]} ${esc(site.name)} — ${meal}</b><div class="sub">${date}</div></div></div>
 
   ${journeyCard(sid, s, {full:true})}
-  ${wfCardHtml(sid, s)}
+  ${me && ['supervisor','counter'].includes(me.role) ? '' : wfCardHtml(sid, s)}
   <div class="card">${stepHead(1,'Cooking & production',prodDone&&prodDone.ts,' · '+esc((prodDone||{}).by||''))}
     ${sItems.length? sItems.map(([id,it])=>{ const d = items[id]||{name:'(deleted)',unit:''}; return `<div class="row" style="margin-bottom:8px"><div class="grow"><b>${esc(d.name)}</b><div class="sub">Planned ${it.planned?fmt(it.planned)+' '+esc(d.unit):'—'}${it.preparedAt?' · made '+hm(it.preparedAt):''}</div></div>
       ${!(prodDone&&prodDone.ts)&&canStep('prod')?`<input class="pq" data-id="${id}" type="number" inputmode="decimal" step="any" value="${it.prepared||''}" placeholder="made" style="width:84px"><span class="sub" style="margin:0">${esc(d.unit)}</span><button class="btn danger" data-rmdish="${id}" style="padding:7px 10px">✕</button>`:`<div class="qty">${fmt(it.prepared||0)} <small>${esc(d.unit)}</small></div>`}</div>`; }).join('') : '<div class="sub">No dishes added yet.</div>'}
@@ -3861,6 +3869,7 @@ function wfState(sid, s){
   return { date, siteId, meal, s, iss, pl, cs, pd, planned, gen:generalIssued(date) };
 }
 function wfLine(sid, s){
+  if (me && ['supervisor','counter'].includes(me.role)) return '';
   const w = wfState(sid, s); const c = (ok,l)=>`<span style="color:${ok?'var(--green)':'var(--muted)'}">${ok?'✓':'○'} ${l}</span>`;
   return `<div class="sub" style="margin-top:3px">${c(w.iss.n>0,'Issued')} · ${c(w.pl&&w.pl.ts,'Plan sent')} · ${c(w.cs&&w.cs.ts,'Cooking started')}</div>`;
 }
@@ -3995,8 +4004,8 @@ document.addEventListener('click', e=>{
 /* ---------- hand-off alerts to the people above & below ---------- */
 const WF_DEF = {
   planned:{ ic:'🗓️', t:'Plan sent to kitchen', to:['kitchen','cook','store','prodmanager','opsmanager','admin'], loud:['kitchen','cook'] },
-  cookStart:{ ic:'🍳', t:'Cooking started', to:['prodmanager','opsmanager','store','admin','driver','supervisor','counter'], loud:[] },
-  prodDone:{ ic:'✅', t:'Cooking complete — ready for QC', to:['prodmanager','opsmanager','driver','supervisor','counter','admin','kitchen','cook'], loud:['prodmanager','opsmanager','driver'] },
+  cookStart:{ ic:'🍳', t:'Cooking started', to:['prodmanager','opsmanager','store','admin','driver'], loud:[] },
+  prodDone:{ ic:'✅', t:'Cooking complete — ready for QC', to:['prodmanager','opsmanager','driver','admin','kitchen','cook'], loud:['prodmanager','opsmanager','driver'] },
   packed:{ ic:'📦', t:'Packed', to:['driver','prodmanager','opsmanager','kitchen','cook','admin'], loud:['driver'] },
   loaded:{ ic:'🚛', t:'Loaded in vehicle', to:['driver','prodmanager','opsmanager','supervisor','counter','admin','kitchen','cook'], loud:['driver'] },
   counterLoaded:{ ic:'🍽️', t:'Loaded into food counter', to:['prodmanager','opsmanager','kitchen','cook','admin','supervisor','counter','store'], loud:[] }
@@ -4625,7 +4634,7 @@ function attKind(rec, d){
 function attDist(a,b){ const R=6371000, rad=x=>x*Math.PI/180, dLa=rad(b.lat-a.lat), dLo=rad(b.lng-a.lng); const h=Math.sin(dLa/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
 const ATT_SHIFTS_DEF = { A:{ n:'Shift A', s:'07:00', e:'17:00' }, B:{ n:'Shift B', s:'12:30', e:'22:30' } };
 const attShifts = () => Object.assign({}, ATT_SHIFTS_DEF, settings.attShifts||{});
-const attStartFor = u => { const sh = u && u.shift && attShifts()[u.shift]; return sh ? sh.s : (settings.attStart||''); };
+const attStartFor = (u, uid, d) => { if (uid && d && rosterVal(uid,d)==='off') return ''; const sh = uid&&d ? effShift(u,uid,d) : (u && u.shift && attShifts()[u.shift]); return sh ? sh.s : (settings.attStart||''); };
 function attStrict(u){ return !!u && (u.role==='counter' || u.role==='dosamaster'); }
 function attNearest(loc,u){ let L = Object.values(settings.attLocs||{}).filter(x=>x.lat!==''&&x.lng!==''&&isFinite(x.lat)&&isFinite(x.lng)); if (u && u.siteId && u.siteId!=='all'){ const m = L.filter(x=>x.siteId===u.siteId); if (m.length) L = m; } if (!L.length || !loc) return null; let best=null; L.forEach(x=>{ const d=attDist(loc,x); if (!best||d<best.d) best={d,name:x.name,r:x.r||100}; }); return best; }
 function attGetPos(cb){
@@ -4646,7 +4655,7 @@ function attSignIn(){
     if (outside && (settings.attBlock || strict)){ attBusy=false; alert('You are '+Math.round(near.d)+' m from '+near.name+'. Sign in is allowed only within '+near.r+' m of the counter.'); return; }
     const rec = attRec(d,me.id), first = !rec || !attSegs(rec).length, now = Date.now();
     const up = { uid:me.id, name:me.name, role:me.role, siteId:me.siteId||'all', earlyMin:null };
-    const st0 = attStartFor(me); if (first && st0 && !attOff(d)){ const late = Math.round((now - new Date(d+'T'+st0+':00').getTime())/60000) - (settings.attGrace!=null?settings.attGrace:15); if (late>0) up.lateMin = late; }
+    const st0 = attStartFor(me, me.id, d); if (first && st0 && !attOff(d)){ const late = Math.round((now - new Date(d+'T'+st0+':00').getTime())/60000) - (settings.attGrace!=null?settings.attGrace:15); if (late>0) up.lateMin = late; }
     const seg = { i:now, il:loc||null, out_of_zone:outside||null };
     db.ref(P+'attendance/'+d+'/'+me.id).update(up).then(()=>db.ref(P+'attendance/'+d+'/'+me.id+'/segs').push(seg)).then(()=>{
       attBusy=false; closeSheet(); toast('✅ Signed in '+attT(now)+(up.lateMin?' · late '+up.lateMin+' min':'')+(outside?' · outside work location':'')); startAttTracking(); if (me.role==='counter' && can('shift')) setTimeout(()=>{ try{ go('shift'); }catch(e){} }, 900);
@@ -4664,7 +4673,7 @@ function attSignOutDo(){
   attGetPos(loc=>{
     const now = Date.now(), strict = attStrict(me), near = attNearest(loc,me), outside = !!(near && near.d>near.r);
     if (strict && (!loc || (near && outside))){ attBusy=false; alert(!loc?'Switch on Location (GPS) to sign out.':'You are '+Math.round(near.d)+' m from '+near.name+'. Sign out only at the same counter location (within '+near.r+' m).'); return; }
-    const sh = me.shift && attShifts()[me.shift]; let early = 0;
+    const sh = effShift(me, me.id, d); let early = 0;
     if (sh && sh.e && !attOff(d)){ early = Math.round((new Date(d+'T'+sh.e+':00').getTime() - now)/60000); if (early<=0) early = 0; }
     db.ref(P+'attendance/'+d+'/'+me.id).update({ earlyMin: early||null })
       .then(()=>db.ref(P+'attendance/'+d+'/'+me.id+'/segs/'+s.id).update({ o:now, ol:loc||null, out_of_zone:outside||null })).then(()=>{
@@ -4702,7 +4711,7 @@ function attendTick(){
     attStaleDone = true;
     const all = faceRoleOk();   /* supervisors & managers also close forgotten sign-outs of staff they punch for */
     Object.keys(attendance).filter(k=>k<d).forEach(k=>Object.entries(attendance[k]||{}).forEach(([uid,rec])=>{ if (!all && uid!==me.id) return; const s = attOpen(rec); if (!s) return;
-      const u = users[uid]||{}, sh = u.shift && attShifts()[u.shift]; let o = (rec.last && rec.last.ts>s.i) ? rec.last.ts : s.i+8*3600000;
+      const u = users[uid]||{}, sh = effShift(u, uid, k); let o = (rec.last && rec.last.ts>s.i) ? rec.last.ts : s.i+8*3600000;
       if (sh && sh.e){ const se = new Date(k+'T'+sh.e+':00').getTime(); if (se > s.i) o = se; }
       db.ref(P+'attendance/'+k+'/'+uid+'/segs/'+s.id).update({ o, auto:true }); }));
   }
@@ -4906,7 +4915,7 @@ function faceScanUi(){
 }
 function faceCandUi(){
   const k = faceK, c = k.cand, host = $('fk_cand'); if (!host || !c) return; const u = users[c.uid] || {}, d = todayKey(), rec = attRec(d,c.uid), open = attOpen(rec);
-  const sh = u.shift && attShifts()[u.shift];
+  const sh = effShift(u, c.uid, d);
   host.innerHTML = `<div class="card" style="text-align:center;border-color:${open?'#e8b4ac':'#9fd3b8'}">
     <img src="${c.snap}" style="width:110px;height:110px;object-fit:cover;border-radius:50%;border:3px solid #1b7a4b;transform:scaleX(-1)">
     <div style="font-size:22px;font-weight:800;margin-top:6px">${esc(u.name||u.username||'')}</div>
@@ -4939,10 +4948,10 @@ function attPunchFor(uid, via, snap, conf){
     const now = Date.now(), base = P+'attendance/'+d+'/'+uid, meta = { by:me.id, via };
     let p, late = 0, early = 0;
     if (open){
-      const sh = u.shift && attShifts()[u.shift]; if (sh && sh.e && !attOff(d)) early = Math.max(0, Math.round((new Date(d+'T'+sh.e+':00').getTime()-now)/60000));
+      const sh = effShift(u, uid, d); if (sh && sh.e && !attOff(d)) early = Math.max(0, Math.round((new Date(d+'T'+sh.e+':00').getTime()-now)/60000));
       p = db.ref(base).update({ earlyMin:early||null }).then(()=>db.ref(base+'/segs/'+open.id).update({ o:now, ol:loc, oby:me.id, ovia:via, out_of_zone:outside||null }));
     } else {
-      const up = { uid, name:u.name, role:u.role, siteId:u.siteId||'all', earlyMin:null }, first = !rec || !attSegs(rec).length, st0 = attStartFor(u);
+      const up = { uid, name:u.name, role:u.role, siteId:u.siteId||'all', earlyMin:null }, first = !rec || !attSegs(rec).length, st0 = attStartFor(u, uid, d);
       if (first && st0 && !attOff(d)){ late = Math.round((now - new Date(d+'T'+st0+':00').getTime())/60000) - (settings.attGrace!=null?settings.attGrace:15); if (late>0) up.lateMin = late; else late = 0; }
       p = db.ref(base).update(up).then(()=>db.ref(base+'/segs').push(Object.assign({ i:now, il:loc, out_of_zone:outside||null }, meta)));
     }
@@ -5158,6 +5167,156 @@ async function shSchedule(force){
   }catch(e){}
 }
 setInterval(()=>{ try{ shSchedule(); }catch(e){} }, 120000);
+/* ============ ROSTER & DUTIES (counter supervisor) ============ */
+let rosterData = {}, dutyData = {}, rsWeek = null, rsSite = '', rsDay = todayKey();
+const mondayOf = d => { const x = new Date(d+'T00:00:00'); x.setDate(x.getDate()-((x.getDay()+6)%7)); return keyOf(x); };
+const addDays = (d,n) => { const x = new Date(d+'T00:00:00'); x.setDate(x.getDate()+n); return keyOf(x); };
+function rosterVal(uid, d){ const w = ((rosterData||{})[mondayOf(d)])||{}, i = (new Date(d+'T00:00:00').getDay()+6)%7; for (const st of Object.values(w)){ const v = st && st[uid] && st[uid][i]; if (v) return v; } return null; }
+function effShift(u, uid, d){ const rv = rosterVal(uid, d); if (rv==='off') return null; const key = rv || (u && u.shift); return key ? (attShifts()[key]||null) : null; }
+const rsCanEdit = () => me && ['supervisor','admin','opsmanager','prodmanager'].includes(me.role);
+const DEF_DUTIES = ['Vessel cleaning','Counter cleaning','Tawa / dosa plate cleaning','Bain marie cleaning','Fridge cleaning','Floor mopping','Dining area cleaning','Dustbin & waste'];
+const dutyList = () => { const l = settings.dutyList; const a = Array.isArray(l) ? l : (l ? Object.values(l) : []); return a.length ? a : DEF_DUTIES; };
+function rsSiteId(){ const vs = visibleSites().map(([k])=>k); if (!rsSite || !vs.includes(rsSite)) rsSite = vs[0]||''; return rsSite; }
+const rsStaff = sid => Object.entries(users).filter(([,u])=>['counter','dosamaster'].includes(u.role) && u.active!==false && (u.siteId===sid || u.siteId==='all' || !u.siteId)).sort((a,b)=>(a[1].name||'').localeCompare(b[1].name||''));
+function renderRoster(){
+  const el = $('p-roster'); if (!el || !me) return;
+  if (el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { skippedRender = true; return; }
+  if ($('sheet').classList.contains('show')) return;
+  const ed = rsCanEdit(), sid = rsSiteId(), wk = rsWeek || (rsWeek = mondayOf(todayKey())), days = [0,1,2,3,4,5,6].map(i=>addDays(wk,i)), sh = attShifts(), shK = Object.keys(sh);
+  const wl = new Date(wk+'T00:00:00').toLocaleDateString(LOC(), {day:'numeric', month:'short'}) + ' – ' + new Date(addDays(wk,6)+'T00:00:00').toLocaleDateString(LOC(), {day:'numeric', month:'short'});
+  const staff = rsStaff(sid), duties = (((dutyData||{})[rsDay]||{})[sid])||{}, dl = Object.entries(duties).sort((a,b)=>(a[1].ts||0)-(b[1].ts||0));
+  const mine = !ed;
+  const cell = (uid,u,i)=>{ const v = (((rosterData[wk]||{})[sid]||{})[uid]||{})[i] || '', def = u.shift||''; 
+    if (!ed) return `<td style="text-align:center;padding:6px 3px">${v==='off'?'<span class="sub">Off</span>':esc(v||def||'—')}</td>`;
+    return `<td style="padding:3px"><select class="rsc" data-u="${uid}" data-i="${i}" style="padding:6px 2px;font-size:12.5px;min-width:56px"><option value="">${def?esc(def)+' ·':'—'}</option>${shK.map(k=>`<option value="${k}" ${v===k?'selected':''}>${esc(k)}</option>`).join('')}<option value="off" ${v==='off'?'selected':''}>Off</option></select></td>`; };
+  let h = `<h2>📅 Roster &amp; duties</h2>`;
+  if (visibleSites().length>1) h += `<div class="chips">${visibleSites().map(([k,s])=>`<div class="chip ${k===sid?'active':''}" data-rss="${k}">${esc(s.name)}</div>`).join('')}</div>`;
+  h += `<div class="card"><div class="row" style="gap:6px"><button class="btn sec" id="rs_prev" style="padding:8px 12px">‹</button><b class="grow" style="text-align:center">Week ${wl}</b><button class="btn sec" id="rs_next" style="padding:8px 12px">›</button></div>
+    <div class="sub" style="margin:6px 0">${Object.entries(sh).map(([k,x])=>`<b>${esc(k)}</b> = ${esc(x.n||k)} ${esc(x.s||'')}–${esc(x.e||'')}`).join(' · ')}${ed?' · pick a shift per day, or Off. Blank = the person\'s usual shift.':''}</div>
+    ${staff.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr><th style="text-align:left;padding:6px 4px">Staff</th>${days.map(d=>`<th style="padding:6px 3px;${d===todayKey()?'color:var(--green)':''}">${new Date(d+'T00:00:00').toLocaleDateString(LOC(),{weekday:'short'})}<div class="sub" style="margin:0">${+d.slice(8)}</div></th>`).join('')}</tr></thead><tbody>
+      ${staff.map(([uid,u])=>`<tr style="border-top:1px solid var(--line)"><td style="padding:6px 4px;white-space:nowrap"><b>${esc(u.name||'')}</b><div class="sub" style="margin:0">${u.role==='dosamaster'?'Dosa Master':'Counter'}</div></td>${days.map((d,i)=>cell(uid,u,i)).join('')}</tr>`).join('')}</tbody></table></div>
+      ${ed?`<button class="btn sec" id="rs_wa" style="margin-top:8px;width:100%">Share roster on WhatsApp</button>`:''}` : '<div class="empty">No counter staff for this counter yet. Add them under Users.</div>'}</div>`;
+  h += `<h2>🧹 Duties — ${new Date(rsDay+'T00:00:00').toLocaleDateString(LOC(), {weekday:'long', day:'numeric', month:'short'})}</h2>
+    <div class="card"><div class="row" style="gap:6px"><button class="btn sec" id="du_prev" style="padding:8px 12px">‹</button><input type="date" id="du_date" value="${rsDay}" class="grow"><button class="btn sec" id="du_next" style="padding:8px 12px">›</button></div>
+    ${dl.length ? dl.map(([id,x])=>{ const my = x.uid===me.id, can = ed || my; return `<div class="row" style="gap:8px;margin-top:8px;align-items:flex-start"><div class="grow"><b style="${x.done?'text-decoration:line-through;color:#6b7a74':''}">${esc(x.n)}</b>${my?' <span class="badge">You</span>':''}<div class="sub">👤 ${esc(x.un||'—')}${x.t?' · ⏰ '+esc(x.t):''}${x.done?' · ✔ '+attT(x.done.ts):''}</div></div>
+      ${can&&!x.done?`<button class="btn sec" data-dudone="${id}" style="padding:7px 12px">✓ Done</button>`:''}${ed?`<button class="btn danger" data-dudel="${id}" style="padding:7px 10px">✕</button>`:''}</div>`; }).join('') : '<div class="sub" style="margin-top:8px">No duties assigned for this day.</div>'}
+    ${ed?`<div style="margin-top:12px;padding-top:10px;border-top:1px dashed #cfe0d8"><b>+ Assign a duty</b>
+      <div class="row" style="gap:6px;margin-top:6px"><select id="du_n" class="grow">${dutyList().map(n=>`<option>${esc(n)}</option>`).join('')}<option value="__o">Other…</option></select><button class="btn sec" id="du_edit" style="padding:8px 10px">✏️</button></div>
+      <input id="du_o" placeholder="Duty name" style="display:none;margin-top:6px">
+      <div class="two" style="margin-top:6px"><select id="du_u"><option value="">Assign to…</option>${staff.map(([uid,u])=>`<option value="${uid}">${esc(u.name||'')}</option>`).join('')}</select><input id="du_t" placeholder="Time (optional) e.g. 4 PM"></div>
+      <div class="two" style="margin-top:6px"><button class="btn save" id="du_add">Assign</button><button class="btn sec" id="du_copy">Copy previous day</button></div></div>`:''}</div>`;
+  el.innerHTML = h;
+  el.querySelectorAll('[data-rss]').forEach(c=>c.onclick=()=>{ rsSite = c.dataset.rss; renderRoster(); });
+  $('rs_prev').onclick = ()=>{ rsWeek = addDays(wk,-7); renderRoster(); }; $('rs_next').onclick = ()=>{ rsWeek = addDays(wk,7); renderRoster(); };
+  el.querySelectorAll('.rsc').forEach(s=>s.onchange=()=>db.ref(P+'roster/'+wk+'/'+sid+'/'+s.dataset.u+'/'+s.dataset.i).set(s.value||null).then(()=>toast('Roster saved')));
+  const wa = $('rs_wa'); if (wa) wa.onclick = ()=>{ const L = ['*ROSTER — '+(sites[sid]||{}).name+' — '+wl+'*']; staff.forEach(([uid,u])=>{ L.push('', '*'+u.name+'*: '+days.map((d,i)=>{ const v = (((rosterData[wk]||{})[sid]||{})[uid]||{})[i] || u.shift || '—'; return new Date(d+'T00:00:00').toLocaleDateString(LOC(),{weekday:'short'})+' '+(v==='off'?'Off':v); }).join(' · ')); }); shareWhatsApp(L.join('\n')); };
+  $('du_prev').onclick = ()=>{ rsDay = addDays(rsDay,-1); renderRoster(); }; $('du_next').onclick = ()=>{ rsDay = addDays(rsDay,1); renderRoster(); }; $('du_date').onchange = e=>{ if (e.target.value){ rsDay = e.target.value; renderRoster(); } };
+  el.querySelectorAll('[data-dudone]').forEach(b=>b.onclick=()=>db.ref(P+'duty/'+rsDay+'/'+sid+'/'+b.dataset.dudone+'/done').set({ ts:Date.now(), by:me.name }).then(()=>toast('Marked done')));
+  el.querySelectorAll('[data-dudel]').forEach(b=>b.onclick=()=>{ if (confirm('Remove this duty?')) db.ref(P+'duty/'+rsDay+'/'+sid+'/'+b.dataset.dudel).remove(); });
+  if (ed){
+    $('du_n').onchange = ()=>{ $('du_o').style.display = $('du_n').value==='__o' ? '' : 'none'; };
+    $('du_add').onclick = ()=>{ const n = $('du_n').value==='__o' ? $('du_o').value.trim() : $('du_n').value, uid = $('du_u').value; if (!n){ alert('Type the duty name.'); return; } if (!uid){ alert('Choose who does it.'); return; }
+      db.ref(P+'duty/'+rsDay+'/'+sid).push({ n, uid, un:(users[uid]||{}).name||'', t:$('du_t').value.trim()||null, by:me.name, ts:Date.now(), siteId:sid }).then(()=>toast('Duty assigned')); };
+    $('du_copy').onclick = ()=>{ const pv = (((dutyData||{})[addDays(rsDay,-1)]||{})[sid])||{}; const arr = Object.values(pv); if (!arr.length){ alert('No duties on the previous day.'); return; }
+      arr.forEach(x=>db.ref(P+'duty/'+rsDay+'/'+sid).push({ n:x.n, uid:x.uid, un:x.un, t:x.t||null, by:me.name, ts:Date.now(), siteId:sid })); toast('Copied '+arr.length+' duties'); };
+    $('du_edit').onclick = ()=>{ openSheet(`<h3>✏️ Duty list</h3><div class="sub">One duty per line. These appear in the Assign list.</div><textarea id="dl_t" rows="9">${esc(dutyList().join('\n'))}</textarea><button class="btn save" id="dl_s">Save list</button><button class="btn sec save" id="dl_x">Cancel</button>`);
+      $('dl_x').onclick = closeSheet; $('dl_s').onclick = ()=>{ const a = $('dl_t').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); db.ref(P+'settings/dutyList').set(a.length?a:null).then(()=>{ closeSheet(); toast('Duty list saved'); }); }; };
+  }
+}
+
+/* ============ COUNTER STOCK ROOM + tomorrow's order (dosa master → supervisor → kitchen & production manager) ============ */
+let cstockData = {}, cindentData = {}, csSite = '', csMode = 'count', csEditList = false, csListDraft = null, csInd = {}, csQ = {};
+const CS_GROUPS = ['Flour & oil','Eggs','Chicken','Batter','Vegetables','Provisions'];
+const CS_DEF = (()=>{ const o = {}, add = (g,u,names)=>names.forEach(n=>{ o['cs_'+n.toLowerCase().replace(/[^a-z0-9]+/g,'_')] = { n, u, g }; });
+  add('Flour & oil','kg',['Aata','Maida']); add('Flour & oil','L',['Refined oil','Palm oil']); add('Eggs','nos',['Eggs']); add('Chicken','kg',['Chicken']); add('Batter','kg',['Dosa batter','Idly batter']);
+  add('Vegetables','kg',['Onion','Tomato','Potato','Carrot','Beans','Cabbage','Green chilli','Ginger','Garlic']); add('Vegetables','bunch',['Curry leaves','Coriander leaves','Mint leaves']); add('Vegetables','nos',['Coconut']);
+  add('Provisions','kg',['Pepper','Mustard','Jeera','Salt','Sugar','Chilli powder','Turmeric powder']); return o; })();
+const csItems = () => { const src = (settings.cstockItems && Object.keys(settings.cstockItems).length) ? settings.cstockItems : CS_DEF; return Object.entries(src).filter(([,i])=>i && i.n).sort((a,b)=>(CS_GROUPS.indexOf(a[1].g)<0?99:CS_GROUPS.indexOf(a[1].g))-(CS_GROUPS.indexOf(b[1].g)<0?99:CS_GROUPS.indexOf(b[1].g)) || (a[1].n||'').localeCompare(b[1].n||'')); };
+const csStd = () => Object.keys(settings.cstockItems||{}).length === 0;
+const csQty = (sid,id) => { const r = ((cstockData||{})[sid]||{})[id]; return r && r.q!=null ? +r.q : null; };
+const csEd = () => me && ['supervisor','dosamaster','admin','opsmanager','prodmanager'].includes(me.role);
+const csListEd = () => me && ['supervisor','admin','opsmanager','prodmanager'].includes(me.role);
+const csSup = () => me && ['supervisor','admin','opsmanager','prodmanager'].includes(me.role);
+const csKit = () => me && ['kitchen','store','prodmanager','opsmanager','admin'].includes(me.role);
+const csTm = () => addDays(todayKey(),1);
+function csSiteId(){ const vs = visibleSites().map(([k])=>k); if (!csSite || !vs.includes(csSite)) csSite = vs[0]||''; return csSite; }
+const csFmt = n => n==null ? '—' : String(Math.round(n*100)/100);
+function renderCstock(){
+  const el = $('p-cstock'); if (!el || !me) return;
+  if (el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { skippedRender = true; return; }
+  if ($('sheet').classList.contains('show')) return;
+  const sid = csSiteId(), items = csItems(), ed = csEd(), tm = csTm(), ind = (((cindentData||{})[tm]||{})[sid]) || null, stName = (sites[sid]||{}).name||'';
+  const lowN = items.filter(([id,i])=>i.min>0 && csQty(sid,id)!=null && csQty(sid,id)<=i.min).length;
+  let h = `<h2>📦 Counter stock room</h2>`;
+  if (visibleSites().length>1) h += `<div class="chips">${visibleSites().map(([k,s])=>`<div class="chip ${k===sid?'active':''}" data-css="${k}">${esc(s.name)}</div>`).join('')}</div>`;
+  /* ---- tomorrow's order ---- */
+  const st = ind ? (ind.packed ? ['📦 Packed by kitchen','#1b7a4b'] : ind.status==='sent' ? ['📨 Sent to kitchen','#2a4a9a'] : ['🟡 Waiting for supervisor','#8a5a00']) : ['Not placed yet','#8a5a00'];
+  const draft = csInd[sid] || (ind && ind.lines ? JSON.parse(JSON.stringify(ind.lines)) : {}), canPlace = ed && !(ind && ind.status==='sent' && !csSup()), kitView = csKit() && !csSup() ;
+  const dArr = Object.entries(draft).map(([id,l])=>Object.assign({id},l));
+  h += `<div class="card" style="border-left:4px solid var(--amber)"><div class="row"><b class="grow">🛒 Order for tomorrow (${new Date(tm+'T00:00:00').toLocaleDateString(LOC(),{weekday:'short',day:'numeric',month:'short'})})</b><b style="color:${st[1]};font-size:12px">${st[0]}</b></div>
+    <div class="sub">Batter, vegetables, daily groceries needed from the kitchen. ${ind&&ind.by?'Placed by '+esc(ind.by)+' '+attT(ind.ts)+'.':''}${ind&&ind.sentBy?' Sent by '+esc(ind.sentBy)+' '+attT(ind.sentTs)+'.':''}${ind&&ind.packed?' Packed by '+esc(ind.packed.by)+' '+attT(ind.packed.ts)+'.':''}</div>`;
+  if (canPlace && !kitView){
+    h += (dArr.length ? dArr.map(l=>{ const it = items.find(x=>x[0]===l.id); const nm = it ? it[1].n : (l.n||l.id), u = it ? it[1].u : (l.u||''); return `<div class="row" style="gap:8px;margin-top:6px"><div class="grow"><b>${esc(nm)}</b></div><input class="csiq" data-id="${l.id}" type="number" inputmode="decimal" min="0" step="any" value="${l.q!=null?l.q:''}" style="width:80px"><span class="sub" style="margin:0;min-width:34px">${esc(u)}</span><button class="btn danger" data-csirm="${l.id}" style="padding:6px 9px">✕</button></div>`; }).join('') : '<div class="sub" style="margin-top:6px">No items added yet.</div>')
+      + `<div class="row" style="gap:6px;margin-top:8px"><select id="cs_add" class="grow"><option value="">+ Add item…</option>${items.filter(([id])=>!draft[id]).map(([id,i])=>`<option value="${id}">${esc(i.n)} (${esc(i.u)})</option>`).join('')}</select><button class="btn sec" id="cs_sug" style="padding:8px 10px">⚡ Low items</button></div>
+      <input id="cs_note" placeholder="Note for kitchen (optional)" value="${esc((csInd[sid+'_n']!=null?csInd[sid+'_n']:(ind&&ind.note))||'')}" style="margin-top:6px">
+      <div class="two" style="margin-top:8px">${csSup()?`<button class="btn save" id="cs_send">📨 Send to kitchen &amp; production manager</button><button class="btn sec" id="cs_save">Save</button>`:`<button class="btn save" id="cs_req">📤 Send to supervisor</button><span></span>`}</div>`;
+  } else if (ind && ind.lines){
+    h += Object.entries(ind.lines).map(([id,l])=>{ const it = items.find(x=>x[0]===id); return `<div class="row" style="margin-top:6px"><div class="grow"><b>${esc(it?it[1].n:(l.n||id))}</b></div><b>${csFmt(l.q)} ${esc(it?it[1].u:(l.u||''))}</b></div>`; }).join('') + (ind.note?`<div class="notice note" style="margin-top:8px">📝 <div>${esc(ind.note)}</div></div>`:'')
+      + (csKit() && ind.status==='sent' && !ind.packed ? `<button class="btn save" id="cs_pack" style="margin-top:8px">✅ Packed &amp; loaded for ${esc(stName)}</button>` : '');
+  } else h += '<div class="sub" style="margin-top:6px">Nothing placed yet for tomorrow.</div>';
+  h += `</div>`;
+  /* ---- stock ---- */
+  h += `<h2>Stock in the counter room <span class="sub" style="display:inline">${esc(stName)}</span></h2>${lowN?`<div class="notice amber"><span>⚠️</span><div>${lowN} item${lowN>1?'s':''} at or below the minimum level</div></div>`:''}
+    ${ed?`<div class="chips"><div class="chip ${csMode==='count'?'active':''}" data-csm="count">📋 Count (set)</div><div class="chip ${csMode==='recv'?'active':''}" data-csm="recv">📥 Received</div><div class="chip ${csMode==='used'?'active':''}" data-csm="used">📤 Used</div></div>
+      <div class="sub" style="margin-bottom:6px">${csMode==='count'?'Type what is in the room now — it replaces the old figure.':csMode==='recv'?'Type what you received from the main kitchen — it is added.':'Type what was used — it is subtracted.'}</div>`:''}`;
+  if (csEditList){
+    const dr = csListDraft || (csListDraft = JSON.parse(JSON.stringify(Object.fromEntries(items.map(([id,i])=>[id,i])))));
+    h += `<div class="card"><b>✏️ Edit item list</b><div class="sub">Rename, change unit / group, set a minimum level (alerts below it) and a usual top-up quantity. ${csStd()?'This is the starter list — Save to make it yours.':''}</div>
+      ${Object.entries(dr).map(([id,i])=>`<div style="margin-top:8px;padding-top:6px;border-top:1px dashed #cfe0d8"><div class="row" style="gap:6px"><input class="cl_n" data-id="${id}" value="${esc(i.n)}" placeholder="Item"><input class="cl_u" data-id="${id}" value="${esc(i.u||'')}" placeholder="unit" style="width:64px"><button class="btn danger" data-clrm="${id}" style="padding:6px 9px">✕</button></div>
+        <div class="row" style="gap:6px;margin-top:4px"><select class="cl_g" data-id="${id}">${CS_GROUPS.map(g=>`<option ${i.g===g?'selected':''}>${g}</option>`).join('')}</select><input class="cl_m" data-id="${id}" type="number" step="any" min="0" placeholder="min" value="${i.min||''}" style="width:70px"><input class="cl_p" data-id="${id}" type="number" step="any" min="0" placeholder="top-up to" value="${i.par||''}" style="width:86px"></div></div>`).join('')}
+      <div class="two" style="margin-top:10px"><button class="btn sec" id="cl_add">+ Add item</button><button class="btn save" id="cl_save">Save list</button></div><button class="btn sec save" id="cl_x">Cancel</button></div>`;
+  } else {
+    CS_GROUPS.concat([...new Set(items.map(([,i])=>i.g).filter(g=>g && !CS_GROUPS.includes(g)))]).forEach(g=>{ const rows = items.filter(([,i])=>i.g===g); if (!rows.length) return;
+      h += `<div class="card"><b>${g}</b>${rows.map(([id,i])=>{ const q = csQty(sid,id), low = i.min>0 && q!=null && q<=i.min, r = ((cstockData||{})[sid]||{})[id]||{};
+        return `<div class="row" style="gap:8px;margin-top:8px"><div class="grow"><b>${esc(i.n)}</b>${low?' <span class="badge amber">low</span>':''}<div class="sub">${q==null?'not counted':csFmt(q)+' '+esc(i.u||'')}${r.ts?' · '+attT(r.ts)+(r.by?' · '+esc(r.by):''):''}</div></div>${ed?`<input class="csq" data-id="${id}" type="number" inputmode="decimal" min="0" step="any" placeholder="${csMode==='count'?'count':csMode==='recv'?'+ qty':'− qty'}" value="${csQ[id]!=null?csQ[id]:''}" style="width:84px"><span class="sub" style="margin:0;min-width:30px">${esc(i.u||'')}</span>`:''}</div>`; }).join('')}</div>`; });
+    h += ed ? `<button class="btn save" id="cs_upd">Update stock</button>` : '';
+    h += csListEd() ? `<button class="btn sec save" id="cs_editlist">✏️ Edit item list (vegetables, provisions…)</button>` : '';
+  }
+  el.innerHTML = h;
+  /* handlers */
+  el.querySelectorAll('[data-css]').forEach(c=>c.onclick=()=>{ csSite = c.dataset.css; csQ = {}; renderCstock(); });
+  el.querySelectorAll('[data-csm]').forEach(c=>c.onclick=()=>{ csMode = c.dataset.csm; renderCstock(); });
+  el.querySelectorAll('.csq').forEach(i=>i.oninput=()=>{ csQ[i.dataset.id] = i.value; });
+  const upd = $('cs_upd'); if (upd) upd.onclick = ()=>{ const jobs = Object.entries(csQ).filter(([,v])=>v!=='' && v!=null && +v>=0), now = Date.now(); if (!jobs.length){ alert('Type a quantity against at least one item.'); return; }
+    Promise.all(jobs.map(([id,v])=>{ v = +v; return db.ref(P+'cstock/'+sid+'/'+id).transaction(cur=>{ const q0 = cur && cur.q!=null ? +cur.q : 0; return { q: Math.round((csMode==='count'?v:csMode==='recv'?q0+v:Math.max(0,q0-v))*100)/100, ts:now, by:me.name }; })
+      .then(()=>db.ref(P+'cstockLog/'+todayKey()+'/'+sid).push({ id, t:csMode, q:v, by:me.name, ts:now })); })).then(()=>{ csQ = {}; toast('Stock updated'); renderCstock(); }); };
+  const el0 = $('cs_editlist'); if (el0) el0.onclick = ()=>{ csEditList = true; csListDraft = null; renderCstock(); };
+  if (csEditList){
+    const grab = ()=>{ if (!csListDraft) return; el.querySelectorAll('.cl_n').forEach(i=>{ if (csListDraft[i.dataset.id]) csListDraft[i.dataset.id].n = i.value; }); el.querySelectorAll('.cl_u').forEach(i=>{ if (csListDraft[i.dataset.id]) csListDraft[i.dataset.id].u = i.value; });
+      el.querySelectorAll('.cl_g').forEach(i=>{ if (csListDraft[i.dataset.id]) csListDraft[i.dataset.id].g = i.value; }); el.querySelectorAll('.cl_m').forEach(i=>{ if (csListDraft[i.dataset.id]) csListDraft[i.dataset.id].min = +i.value||0; }); el.querySelectorAll('.cl_p').forEach(i=>{ if (csListDraft[i.dataset.id]) csListDraft[i.dataset.id].par = +i.value||0; }); };
+    el.querySelectorAll('[data-clrm]').forEach(b=>b.onclick=()=>{ grab(); delete csListDraft[b.dataset.clrm]; renderCstock(); });
+    $('cl_add').onclick = ()=>{ grab(); csListDraft['c'+Date.now().toString(36)] = { n:'', u:'kg', g:'Vegetables' }; renderCstock(); };
+    $('cl_x').onclick = ()=>{ csEditList = false; csListDraft = null; renderCstock(); };
+    $('cl_save').onclick = ()=>{ grab(); const out = {}; Object.entries(csListDraft).forEach(([id,i])=>{ if ((i.n||'').trim()) out[id] = { n:i.n.trim(), u:(i.u||'').trim()||'kg', g:i.g||'Vegetables', min:i.min||0, par:i.par||0 }; });
+      db.ref(P+'settings/cstockItems').set(Object.keys(out).length?out:null).then(()=>{ csEditList = false; csListDraft = null; toast('Item list saved'); }); };
+  }
+  /* indent handlers */
+  el.querySelectorAll('.csiq').forEach(i=>i.oninput=()=>{ csInd[sid] = csInd[sid] || JSON.parse(JSON.stringify(draft)); if (csInd[sid][i.dataset.id]) csInd[sid][i.dataset.id].q = i.value===''?'':+i.value; });
+  const note = $('cs_note'); if (note) note.oninput = ()=>{ csInd[sid+'_n'] = note.value; };
+  const cur = ()=>{ csInd[sid] = csInd[sid] || JSON.parse(JSON.stringify(draft)); return csInd[sid]; };
+  el.querySelectorAll('[data-csirm]').forEach(b=>b.onclick=()=>{ delete cur()[b.dataset.csirm]; renderCstock(); });
+  const add = $('cs_add'); if (add) add.onchange = ()=>{ if (!add.value) return; add.blur(); const it = items.find(x=>x[0]===add.value)[1]; cur()[add.value] = { q:'', n:it.n, u:it.u }; renderCstock(); };
+  const sug = $('cs_sug'); if (sug) sug.onclick = ()=>{ const d = cur(); let n = 0; items.forEach(([id,i])=>{ const q = csQty(sid,id), top = i.par || (i.min ? i.min*3 : 0); if (i.min>0 && q!=null && q<=i.min && top>q && !d[id]){ d[id] = { q:Math.round((top-q)*100)/100, n:i.n, u:i.u }; n++; } }); if (!n) toast('No low items with a top-up level set'); renderCstock(); };
+  const lines = ()=>{ const d = cur(), out = {}; Object.entries(d).forEach(([id,l])=>{ const q = +l.q; if (q>0) out[id] = { q, n:l.n||'', u:l.u||'' }; }); return out; };
+  const writeInd = (extra, msg)=>{ const L = lines(); if (!Object.keys(L).length){ alert('Add at least one item with a quantity.'); return; }
+    const rec = Object.assign({ lines:L, note:(csInd[sid+'_n']!=null?csInd[sid+'_n']:(ind&&ind.note))||null, by:(ind&&ind.by)||me.name, ts:(ind&&ind.ts)||Date.now(), siteId:sid, packed:null }, extra);
+    db.ref(P+'cindent/'+tm+'/'+sid).set(rec).then(()=>{ delete csInd[sid]; delete csInd[sid+'_n']; toast(msg); renderCstock(); }); };
+  const rq = $('cs_req'); if (rq) rq.onclick = ()=>writeInd({ status:'requested', by:me.name, ts:Date.now() }, 'Sent to the supervisor');
+  const sv = $('cs_save'); if (sv) sv.onclick = ()=>writeInd({ status:(ind&&ind.status)||'requested' }, 'Saved');
+  const sd = $('cs_send'); if (sd) sd.onclick = ()=>writeInd({ status:'sent', sentBy:me.name, sentTs:Date.now() }, '📨 Sent to kitchen & production manager');
+  const pk = $('cs_pack'); if (pk) pk.onclick = ()=>db.ref(P+'cindent/'+tm+'/'+sid+'/packed').set({ by:me.name, ts:Date.now() }).then(()=>toast('Marked packed'));
+}
+
 /* ============ MEAL PLAN (menu per counter & meal — pre-loaded daily, editable, shared) ============ */
 let mplanData = {}, mpDate = (new Date().getHours()>=16 ? tomorrowKey() : todayKey()), mpDraft = {}, mpCustom = {};
 const canMp = () => me && ['admin','opsmanager','prodmanager'].includes(me.role);
@@ -5209,9 +5368,9 @@ function renderMplan(){
   const cur = k => { if (!mpDraft[k]){ const [d,sid,m] = k.split('|'); mpDraft[k] = JSON.parse(JSON.stringify(mpBase(d,sid,m).lines)); } return mpDraft[k]; };
   el.querySelectorAll('[data-mpd]').forEach(c=>c.onclick=()=>{ mpDate = c.dataset.mpd; renderMplan(); });
   $('mp_date').onchange = ()=>{ if ($('mp_date').value){ mpDate = $('mp_date').value; renderMplan(); } };
-  el.querySelectorAll('.mpq').forEach(i=>i.onchange=()=>{ const ln = cur(i.dataset.k)[i.dataset.l]; if (ln) ln.q = Math.max(0, num(i.value)||0); renderMplan(); });
+  el.querySelectorAll('.mpq').forEach(i=>i.onchange=()=>{ i.blur(); const ln = cur(i.dataset.k)[i.dataset.l]; if (ln) ln.q = Math.max(0, num(i.value)||0); renderMplan(); });
   el.querySelectorAll('[data-mprm]').forEach(b=>b.onclick=()=>{ const [k,l] = [b.dataset.mprm.slice(0,b.dataset.mprm.lastIndexOf('|')), b.dataset.mprm.slice(b.dataset.mprm.lastIndexOf('|')+1)]; delete cur(k)[l]; renderMplan(); });
-  el.querySelectorAll('.mpadd').forEach(sel=>sel.onchange=()=>{ if (!sel.value) return; const ln = cur(sel.dataset.k); ln[sel.value] = { id:sel.value, q:0, o:nextO(ln), add:true }; renderMplan(); });
+  el.querySelectorAll('.mpadd').forEach(sel=>sel.onchange=()=>{ if (!sel.value) return; sel.blur(); const ln = cur(sel.dataset.k); ln[sel.value] = { id:sel.value, q:0, o:nextO(ln), add:true }; renderMplan(); });
   el.querySelectorAll('.mpcn').forEach(i=>i.oninput=()=>{ (mpCustom[i.dataset.k] = mpCustom[i.dataset.k]||{}).n = i.value; });
   el.querySelectorAll('.mpcu').forEach(i=>i.oninput=()=>{ (mpCustom[i.dataset.k] = mpCustom[i.dataset.k]||{}).u = i.value; });
   el.querySelectorAll('[data-mpcadd]').forEach(b=>b.onclick=()=>{ const k = b.dataset.mpcadd, c = mpCustom[k]||{}; if (!(c.n||'').trim()){ alert('Type the item name.'); return; } const ln = cur(k); ln['x'+Date.now().toString(36)] = { n:c.n.trim(), u:(c.u||'').trim()||'nos', q:0, o:nextO(ln), add:true }; delete mpCustom[k]; renderMplan(); });
