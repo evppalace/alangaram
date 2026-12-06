@@ -538,7 +538,6 @@ details.more[open]>summary{margin-bottom:10px}
   <div class="page" id="p-shift"></div>
   <div class="page" id="p-cplan"></div>
   <div class="page" id="p-poster"></div>
-  <div class="page" id="p-cyl"></div>
   <div class="page" id="p-mplan"></div>
   <div class="page" id="p-chat"></div>
   <div class="page" id="p-dresc"></div>
@@ -1233,12 +1232,12 @@ const SETUP_PIN = "1234"; // works only until the first Admin user is created
 const P = 'prod_'; // all data of this module lives under prod_* in Firebase, separate from the old sales data
 
 const ROLES = {
-  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','cyl','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat'] },
-  opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','mplan','cyl','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
-  prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','mplan','cyl','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
-  store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','mplan','cyl','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat'] },
-  kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','mplan','cyl','cplan','shift','prod','issue','meals','stock','plan','dishes','attend','chat'] },
-  cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','mplan','cyl','cplan','shift','req','prod','issue','meals','dishes','attend','chat'] },
+  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat'] },
+  opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
+  prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat'] },
+  store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','mplan','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat'] },
+  kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','mplan','cplan','shift','prod','issue','meals','stock','plan','dishes','attend','chat'] },
+  cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','mplan','cplan','shift','req','prod','issue','meals','dishes','attend','chat'] },
   driver:      { label:'Driver',             desc:'Trips',                         tabs:['home','attend','dresc','chat'] },
   supervisor:  { label:'Site Supervisor',    desc:'Trips & receiving, own counter, client escalations',tabs:['home','mplan','shift','meals','dishes','client','attend','cplan','poster','chat'], site:true },
   aggregator:  { label:'Aggregator / Client', desc:'Live view, ratings, feedback, escalation', tabs:['agg','aglive','agtaste','agrate','agesc','agrep','agcontact'], siteOpt:true },
@@ -1427,7 +1426,6 @@ function renderAll(){
   if (can('shift'))    renderShift();
   if (can('cplan'))    renderCplan();
   if (can('poster'))   renderPoster();
-  if (can('cyl'))      renderCyl();
   if (can('mplan'))    renderMplan();
   if (can('dresc'))    renderDresc();
   try{ drvGate(); }catch(e){}
@@ -1475,7 +1473,7 @@ function postNotice(){
 let homeMore = false;
 const BIGACT = {
   cook:[['cplan','🍳','Cooking plan','Today\'s menu from the office'],['shift','🛒','Evening order','Milk, curd, eggs, vegetables'],['req','📝','Send requirement','Vegetables & provisions'],['prod','🍳','Start cooking',"Today's dishes & quantities"],['dishes','🍛','Dishes','Dishes & recipes']],
-  kitchen:[['cplan','🍳','Cooking plan','Today\'s menu from the office'],['cyl','🔥','Gas cylinders','Used, not used & daily use'],['shift','🛒','Evening order','Milk, curd, eggs, vegetables'],['prod','🍳','Start cooking',"Today's dishes & quantities"],['issue','📤','Issue to kitchen','Approved requirements'],['meals','🚚','Meals','Meals & dispatch']],
+  kitchen:[['cplan','🍳','Cooking plan','Today\'s menu from the office'],['shift','🛒','Evening order','Milk, curd, eggs, vegetables'],['prod','🍳','Start cooking',"Today's dishes & quantities"],['issue','📤','Issue to kitchen','Approved requirements'],['meals','🚚','Meals','Meals & dispatch']],
   store:[['purchase','🛒','Receive stock','Goods received from vendor'],['issue','📤','Issue to kitchen','Approved requirements'],['stock','📦','Check stock','Low & expiring items']],
   prodmanager:[['req','✅','Approvals','Approve cook requirements'],['prod','🍳','Production','Plan, QC & dispatch'],['plan','🗓️','Meal plan','Dishes & quantities']],
   supervisor:[['shift','🧾','Shift checklist','Check & approve the counter'],['meals','📍','Receive & weigh','Arrival QC, weighing, sales'],['dishes','🍛','Dishes','Dishes & recipes']],
@@ -3071,16 +3069,21 @@ function renderAgRate(){
 /* ================= GAS CYLINDERS (used / not used / daily use) ================= */
 let cylData = {}, cylDate = todayKey(), cylSel = 'LPG';
 const CYL_TYPES = ['LPG'];
+const cylMin = () => settings.cylMin!=null ? cylNum(settings.cylMin) : 2;
+function cylLatest(){ const k = Object.keys(cylData||{}).sort().pop(); return k ? Object.assign({d:k}, cylData[k]) : null; }
+const cylLow = () => { const l = cylLatest(); return l && l.unused!=null && cylNum(l.unused) <= cylMin() ? l : null; };
 const cylNum = v => { const n = parseFloat(v); return isFinite(n) && n>=0 ? Math.round(n*10)/10 : 0; };
 function cylPrevUnused(d){ const days = Object.keys(cylData).filter(k=>k<d).sort(); const k = days[days.length-1]; return k ? cylNum((cylData[k]||{}).unused) : 0; }
 function renderCyl(){
-  const el = $('p-cyl'); if (!el) return;
+  const el = $('cylBox'); if (!el) return;
   if (el.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { skippedRender = true; return; }
   const d = cylDate, rec = cylData[d] || {}, open = rec.opening!=null ? cylNum(rec.opening) : cylPrevUnused(d);
   const days = Object.keys(cylData).sort().slice(-14), edit = canCyl();
   const used = days.map(k=>cylNum((cylData[k]||{}).used));
   const avg = used.length ? Math.round(used.reduce((a,b)=>a+b,0)/used.length*10)/10 : 0;
+  const low = cylLow();
   el.innerHTML = `<h2>🔥 Gas cylinders</h2>
+  ${low?`<div class="notice amber" style="margin:0 0 10px"><span>⚠️</span><div><b>Cylinders low</b> — only ${cylNum(low.unused)} full cylinder${cylNum(low.unused)===1?'':'s'} left (alert level ${cylMin()}). Order now.</div></div>`:''}
   <div class="card"><div class="two"><div><label>Date</label><input id="cy_date" type="date" value="${d}" max="${todayKey()}"></div><div><label>Opening (full, from yesterday)</label><input id="cy_open" type="number" inputmode="decimal" min="0" step="any" value="${open}" ${edit?'':'disabled'}></div></div>
     <div class="two"><div><label>🆕 Received today (full)</label><input id="cy_rec" type="number" inputmode="decimal" min="0" step="any" value="${rec.received!=null?rec.received:''}" placeholder="0" ${edit?'':'disabled'}></div>
     <div><label>🔥 Used today</label><input id="cy_used" type="number" inputmode="decimal" min="0" step="any" value="${rec.used!=null?rec.used:''}" placeholder="0" ${edit?'':'disabled'}></div></div>
@@ -3089,6 +3092,7 @@ function renderCyl(){
     <div class="sub" id="cy_chk"></div>
     <label>Remarks (optional)</label><input id="cy_note" value="${esc(rec.note||'')}" placeholder="e.g. leak, supplier delay, extra for function" ${edit?'':'disabled'}>
     ${edit?`<button class="btn save" id="cy_save">Save cylinder count</button>`:''}
+    ${['admin','opsmanager','prodmanager'].includes(me.role)?`<div class="row" style="margin-top:6px"><span class="sub grow" style="margin:0">⚠️ Alert when full cylinders left is ≤</span><input id="cy_min" type="number" min="0" step="1" value="${cylMin()}" style="width:70px"></div>`:''}
     ${rec.by?`<div class="sub">Last saved by ${esc(rec.by)} · ${hm(rec.ts)}</div>`:''}</div>
   <h2>Daily use — last ${days.length||14} days</h2>
   <div class="card">${days.length?miniBars(days.map(dayShort), used, v=>v+' cylinders', '#e8742c'):'<div class="empty">No entries yet.</div>'}
@@ -3098,6 +3102,7 @@ function renderCyl(){
   const val = i => cylNum($(i).value), chk = ()=>{ const v = val('cy_open')+val('cy_rec')-val('cy_used')-val('cy_unused'); $('cy_chk').textContent = Math.abs(v)>0.05 ? '⚠️ Opening + received − used − not used = '+Math.round(v*10)/10+' (should be 0). Re-check the count.' : '✔ Tallies: opening + received − used = not used'; };
   chk(); ['cy_open','cy_rec','cy_used','cy_unused'].forEach(i=>$(i).oninput = chk);
   $('cy_date').onchange = ()=>{ cylDate = $('cy_date').value || todayKey(); renderCyl(); };
+  if ($('cy_min')) $('cy_min').onchange = ()=>db.ref(P+'settings/cylMin').set(cylNum($('cy_min').value)).then(()=>toast('Cylinder alert level saved'));
   if (edit) $('cy_save').onclick = ()=>{ if ($('cy_unused').value===''||$('cy_used').value===''){ alert('Please enter both Used and Not used counts (0 if none).'); return; }
     const v = val('cy_open')+val('cy_rec')-val('cy_used')-val('cy_unused');
     if (Math.abs(v)>0.05 && !confirm('Counts do not tally (gap '+Math.round(v*10)/10+'). Save anyway?')) return;
@@ -3632,6 +3637,7 @@ function renderStock(){
   const cnt = g => raws.filter(([,i])=>g==='all' || rawGroup(i)===g).length;
   const lowN = rows.filter(([id,i])=>i.minStock>0 && stockOf(id)<=i.minStock).length;
   el.innerHTML = `
+    <div id="cylBox"></div>
     ${stockMode!=='all'?`<div class="notice amber" style="margin:0 0 10px"><span>${stockMode==='low'?'⚠️':'⏳'}</span><div class="grow"><b>${stockMode==='low'?'Below minimum — time to re-order':'Expiring within 3 days (or expired)'}</b><div class="sub">${rows.length} item${rows.length===1?'':'s'}${stockMode==='low'?' · call the vendor from the card':''}</div></div><button class="btn sec" id="stAll" style="padding:7px 12px;font-size:12.5px">Show all</button></div>`:''}
     <div class="seg" ${stockMode!=='all'?'style="display:none"':''}>${[['prov','🛒 Provisions'],['veg','🥬 Vegetables'],['all','All raw']].map(([k,l])=>`<button data-sg="${k}" class="${stockGroup===k?'on':''}">${l}<small>${cnt(k)}</small></button>`).join('')}</div>
     <div class="chips" ${stockMode!=='all'?'style="display:none"':''}><div class="chip ${!stockCat?'active':''}" data-sc="">All</div>${cats.map(c=>`<div class="chip ${stockCat===c?'active':''}" data-sc="${esc(c)}">${esc(c)}</div>`).join('')}</div>
@@ -3643,6 +3649,7 @@ function renderStock(){
     }).join('') : `<div class="empty">No items here. ${canEditRaw()?'Tap “+ Item” to add one.':'Ask the Production Manager or Store Keeper to add items.'}</div>`}
     ${can('reports') ? `<div class="two" style="margin-top:6px"><button class="btn" id="stShare">Share stock on WhatsApp</button><button class="btn sec" id="stRep">Open reports</button></div>` : ''}
     ${can('purchase') ? `<h2>Recent stock movements</h2>` + recentLedger() : ''}`;
+  try{ renderCyl(); }catch(e){}
   const sa=$('stAll'); if (sa) sa.onclick=()=>{ stockMode='all'; renderStock(); };
   const sh=$('stShare'); if (sh) sh.onclick=()=>{ const r=buildReport(Object.assign({}, rep0(), {type:'stock', from:todayKey(), to:todayKey()})); shareWhatsApp(r.text); };
   const sr=$('stRep'); if (sr) sr.onclick=()=>go('reports');

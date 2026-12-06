@@ -343,3 +343,27 @@ exports.cplanPreload = onSchedule({ schedule: '32 18 * * *', timeZone: 'Asia/Kol
   const r = await db.ref('prod_cplan/' + tm).transaction(cur => cur ? undefined : rec);
   if (r.committed) await send(await tokensFor(v => HEADS.includes(v.role)), '🍳 Tomorrow\'s cooking plan is pre-loaded', `Copied from ${pick}. Add comments, change quantities and tap Save & send.`, '', { type: 'cplan' });
 });
+
+/* ---- Low stock & low cylinder alerts ---- */
+const STOCKERS = ['admin', 'opsmanager', 'prodmanager', 'store'];
+const cylNumF = v => { const n = parseFloat(v); return isFinite(n) && n >= 0 ? n : 0; };
+/* a cylinder count is saved with few full cylinders left -> immediate alert */
+exports.onCylinderWrite = onValueWritten(opt('/prod_cyl/{date}'), async ev => {
+  const b = ev.data.after.val(); if (!b || b.unused == null) return;
+  const min = cylNumF(((await admin.database().ref('prod_settings/cylMin').once('value')).val()) ?? 2), left = cylNumF(b.unused), was = ev.data.before.val();
+  if (left > min || (was && was.unused != null && cylNumF(was.unused) === left)) return;
+  await send(await tokensFor(v => STOCKERS.concat(['kitchen']).includes(v.role)), `🔥 Cylinders LOW — ${left} full left`, `Alert level is ${min}. Please order gas cylinders now.`, '', { type: 'cylinder', tab: 'stock', loud: '1' });
+});
+/* 8:00 AM and 4:00 PM: items below minimum stock + low cylinders, to store & managers */
+exports.lowStockCheck = onSchedule({ schedule: '0 8,16 * * *', timeZone: 'Asia/Kolkata', region: REGION, memory: '512MiB' }, async () => {
+  const db = admin.database();
+  const [items, ledger, cyl, cfg] = await Promise.all(['prod_items', 'prod_ledger', 'prod_cyl', 'prod_settings/cylMin'].map(p => db.ref(p).once('value').then(s => s.val())));
+  const stock = {}; Object.values(ledger || {}).forEach(e => { if (e && e.itemId) stock[e.itemId] = (stock[e.itemId] || 0) + (e.qty || 0); });
+  const low = Object.entries(items || {}).filter(([id, i]) => i && i.type === 'raw' && i.active !== false && i.minStock > 0 && (stock[id] || 0) <= i.minStock)
+    .map(([id, i]) => `${i.name} ${Math.round((stock[id] || 0) * 10) / 10}${i.unit || ''}`);
+  const days = Object.keys(cyl || {}).sort(), last = days.length ? cyl[days[days.length - 1]] : null, min = cylNumF(cfg ?? 2);
+  const cylLow = last && last.unused != null && cylNumF(last.unused) <= min;
+  if (!low.length && !cylLow) return;
+  const parts = []; if (low.length) parts.push(`${low.length} item${low.length > 1 ? 's' : ''} low: ${low.slice(0, 6).join(', ')}${low.length > 6 ? '…' : ''}`); if (cylLow) parts.push(`🔥 only ${cylNumF(last.unused)} full cylinder${cylNumF(last.unused) === 1 ? '' : 's'} left`);
+  await send(await tokensFor(v => STOCKERS.includes(v.role)), '⚠️ Stock running low', parts.join(' · '), '', { type: 'lowstock', tab: 'stock' });
+});
