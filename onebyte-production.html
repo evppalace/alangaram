@@ -542,6 +542,7 @@ details.more[open]>summary{margin-bottom:10px}
   <div class="page" id="p-roster"></div>
   <div class="page" id="p-cstock"></div>
   <div class="page" id="p-creq"></div>
+  <div class="page" id="p-pay"></div>
   <div class="page" id="p-chat"></div>
   <div class="page" id="p-dresc"></div>
 
@@ -1235,20 +1236,21 @@ const SETUP_PIN = "1234"; // works only until the first Admin user is created
 const P = 'prod_'; // all data of this module lives under prod_* in Firebase, separate from the old sales data
 
 const ROLES = {
-  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat','roster','cstock'] },
-  opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock'] },
-  prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock'] },
-  store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','mplan','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat','cstock'] },
-  kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','mplan','cplan','shift','prod','issue','meals','stock','plan','dishes','attend','chat','cstock'] },
-  cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','mplan','cplan','shift','req','prod','issue','meals','dishes','attend','chat'] },
-  driver:      { label:'Driver',             desc:'Trips',                         tabs:['home','attend','dresc','chat'] },
-  supervisor:  { label:'Counter Supervisor', desc:'Leads the counter: roster, duties, counter stock, driver pickup & arrival, receiving',tabs:['home','mplan','shift','meals','roster','cstock','client','attend','poster','chat','creq'], site:true },
+  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat','roster','cstock','pay'] },
+  opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock','pay'] },
+  prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock','pay'] },
+  store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','mplan','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat','cstock','pay'] },
+  kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','mplan','cplan','shift','prod','issue','meals','stock','plan','dishes','attend','chat','cstock','pay'] },
+  cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','mplan','cplan','shift','req','prod','issue','meals','dishes','attend','chat','pay'] },
+  driver:      { label:'Driver',             desc:'Trips',                         tabs:['home','pay','attend','dresc','chat'] },
+  supervisor:  { label:'Counter Supervisor', desc:'Leads the counter: roster, duties, counter stock, driver pickup & arrival, receiving',tabs:['home','mplan','shift','meals','roster','cstock','client','attend','poster','chat','creq','pay'], site:true },
+  purchase:    { label:'Purchase Manager',   desc:'Purchase, payments & accounts', tabs:['home','pay','purchase','stock','issue','req','attend','chat','cstock'] },
   aggregator:  { label:'Aggregator / Client', desc:'Live view, ratings, feedback, escalation', tabs:['agg','aglive','agtaste','agrate','agesc','agrep','agcontact'], siteOpt:true },
-  dosamaster:  { label:'Dosa Master',        desc:'Raw material pick-up check, own counter',tabs:['home','shift','cstock','roster','attend','chat','creq'], site:true },
-  counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','mplan','shift','meals','dishes','attend','chat','roster','creq'], site:true }
+  dosamaster:  { label:'Dosa Master',        desc:'Raw material pick-up check, own counter',tabs:['home','shift','cstock','roster','attend','chat','creq','pay'], site:true },
+  counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','mplan','shift','meals','dishes','attend','chat','roster','creq','pay'], site:true }
 };
 const isPMrole = r => r==='prodmanager' || r==='opsmanager';
-const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], cyl:['🔥','Cylinders'], mplan:['🍽️','Meal plan'], roster:['📅','Roster'], cstock:['📦','Counter stock'], creq:['🙋','Request'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
+const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], cyl:['🔥','Cylinders'], mplan:['🍽️','Meal plan'], roster:['📅','Roster'], cstock:['📦','Counter stock'], creq:['🙋','Request'], pay:['💸','Payments'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
 const MEALS = ['breakfast','lunch','snacks','dinner'];
 const MEAL_ICON = {breakfast:'🌅', lunch:'🍛', snacks:'☕', dinner:'🌙'};
 const UNITS = ['kg','g','L','ml','nos','pack','box','bunch','pkt'];
@@ -1367,6 +1369,7 @@ function listenNow(){
   db.ref(P+'cplan').limitToLast(14).on('value', x=>{ cplanData = x.val()||{}; cpLoaded = true; try{ cpAutoLoad(); }catch(e){} renderAll(); }, ()=>{});
   db.ref(P+'roster').limitToLast(8).on('value', x=>{ rosterData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'duty').limitToLast(10).on('value', x=>{ dutyData = x.val()||{}; renderAll(); }, ()=>{});
+  db.ref(P+'pay').limitToLast(600).on('value', x=>{ payData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'creq').limitToLast(5).on('value', x=>{ creqData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cstockDay').limitToLast(5).on('value', x=>{ cdayData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cstock').on('value', x=>{ cstockData = x.val()||{}; renderAll(); }, ()=>{});
@@ -1439,6 +1442,7 @@ function renderAll(){
   if (can('roster'))   renderRoster();
   if (can('cstock'))   renderCstock();
   if (can('creq'))     renderCreq();
+  if (can('pay'))      renderPay();
   if (can('dresc'))    renderDresc();
   try{ drvGate(); }catch(e){}
   if (can('chat'))     { renderChatList(); chatListen(); } else { try{ chatBadge(); }catch(e){} }
@@ -1484,14 +1488,17 @@ function postNotice(){
 /* ---- role job buttons: the 2-3 things each person does most, big and with icons ---- */
 let homeMore = false;
 const BIGACT = {
+  driver:[['pay','💸','Payment request','Diesel, toll, repairs — raise before paying']],
+  opsmanager:[['pay','💸','Payments','Pay requests & accounts']],
+  purchase:[['pay','💸','Payments','Pay requests & accounts'],['purchase','🛒','Receive stock','Goods received from vendor'],['stock','📦','Check stock','Low & expiring items']],
   cook:[['cplan','🍳','Cooking plan','Today\'s menu from the office'],['shift','🛒','Evening order','Milk, curd, eggs, vegetables'],['req','📝','Send requirement','Vegetables & provisions'],['prod','🍳','Start cooking',"Today's dishes & quantities"],['dishes','🍛','Dishes','Dishes & recipes']],
-  kitchen:[['cplan','🍳','Cooking plan','Today\'s menu from the office'],['shift','🛒','Evening order','Milk, curd, eggs, vegetables'],['prod','🍳','Start cooking',"Today's dishes & quantities"],['issue','📤','Issue to kitchen','Approved requirements'],['meals','🚚','Meals','Meals & dispatch']],
-  store:[['purchase','🛒','Receive stock','Goods received from vendor'],['issue','📤','Issue to kitchen','Approved requirements'],['stock','📦','Check stock','Low & expiring items']],
-  prodmanager:[['req','✅','Approvals','Approve cook requirements'],['prod','🍳','Production','Plan, QC & dispatch'],['plan','🗓️','Meal plan','Dishes & quantities']],
+  kitchen:[['pay','💸','Payment request','Raise a payment with vendor QR'],['cplan','🍳','Cooking plan','Today\'s menu from the office'],['shift','🛒','Evening order','Milk, curd, eggs, vegetables'],['prod','🍳','Start cooking',"Today's dishes & quantities"],['issue','📤','Issue to kitchen','Approved requirements'],['meals','🚚','Meals','Meals & dispatch']],
+  store:[['pay','💸','Payment request','Raise a payment with vendor QR'],['purchase','🛒','Receive stock','Goods received from vendor'],['issue','📤','Issue to kitchen','Approved requirements'],['stock','📦','Check stock','Low & expiring items']],
+  prodmanager:[['pay','💸','Payments','Pay requests & accounts'],['req','✅','Approvals','Approve cook requirements'],['prod','🍳','Production','Plan, QC & dispatch'],['plan','🗓️','Meal plan','Dishes & quantities']],
   supervisor:[['shift','🧾','Shift checklist','Check & approve the counter'],['meals','📍','Vehicle & receiving','Pickup, arrival, weighing, sales'],['cstock','📦','Counter stock','Stock room & tomorrow\'s order'],['roster','📅','Roster & duties','Shifts, vessel cleaning']],
   dosamaster:[['creq','🙋','Request & stock count','Daily request, start / end of day count'],['shift','🥞','Raw materials','Picked from the kitchen'],['cstock','📦','Counter stock','Update stock & order for tomorrow'],['attend','🕒','Attendance','Sign in / out']],
   counter:[['shift','🧾','Shift checklist','Bain marie, items, batter'],['creq','🙋','Request & stock count','Daily request, start / end of day count'],['meals','📍','Receive & weigh','Arrival QC, weighing, sales'],['dishes','🍛','Dishes','Dishes & recipes']],
-  admin:[['prod','🍳','Production','Plan, QC & dispatch'],['req','✅','Approvals','Approve cook requirements'],['stock','📦','Check stock','Low & expiring items']]
+  admin:[['pay','💸','Payments','Pay requests & accounts'],['prod','🍳','Production','Plan, QC & dispatch'],['req','✅','Approvals','Approve cook requirements'],['stock','📦','Check stock','Low & expiring items']]
 };
 BIGACT.opsmanager = BIGACT.prodmanager;
 function bigActionsHtml(){
@@ -2670,7 +2677,7 @@ const STARTER_USERS = [
   {name:'Production Manager', username:'manager',       password:'Mgr@2026',      role:'prodmanager', rep:true},
   {name:'Operations Manager', username:'ops',           password:'Ops@2026',      role:'opsmanager', rep:true},
   {name:'Store Keeper',       username:'store',         password:'Store@2026',    role:'store'},
-  {name:'Purchase',           username:'purchase',      password:'Buy@2026',      role:'store'},
+  {name:'Purchase Manager',   username:'purchase',      password:'Buy@2026',      role:'purchase'},
   {name:'Kitchen Head',       username:'kitchen',       password:'Cook@2026',     role:'kitchen'},
   {name:'Cook / Chef',        username:'cook',          password:'Chef@2026',     role:'cook'},
   {name:'Aggregator / Client', username:'aggregator',    password:'Agg@2026',      role:'aggregator'},
@@ -2882,6 +2889,9 @@ function feedEvents(){
   Object.entries(feedbacks).forEach(([id,f])=>{
     if (isAgg()){ if (f.reply && f.rts) ev.push({id:'fr:'+id+':'+f.rts, ts:f.rts, k:'esc', icon:'💬', title:'Reply to your '+f.type, text:f.reply.slice(0,90)}); }
     else if (isStaffClient()) ev.push({id:'fn:'+id, ts:f.ts, k:'esc', icon:f.type==='complaint'?'😞':'💬', lvl:f.type==='complaint'?'amber':'', title:'Client '+f.type+(f.siteId&&sites[f.siteId]?' — '+sites[f.siteId].name:''), text:(f.text||'').slice(0,90)}); });
+  try{ Object.entries(payData||{}).forEach(([id,r])=>{ if (!r||!r.ts||r.ts<Date.now()-2*864e5) return; const c = payCat(r.cat);
+    if (isPayer() && r.status==='requested' && r.byId!==me.id) ev.push({id:'pay:'+id, ts:r.ts, k:'pay', icon:'💸', lvl:'red', loud:true, go:'pay', title:(r.urgent?'URGENT ':'')+'Payment request — '+c[2]+' '+rupee(r.amt), text:(r.by||'')+' · '+(r.vendor||'')+(r.vehicle?' · '+r.vehicle:'')});
+    if (r.byId===me.id && (r.status==='paid'||r.status==='rejected')) ev.push({id:'pay:'+id+':'+r.status, ts:r.upd||r.ts, k:'pay', icon:r.status==='paid'?'✅':'✖', lvl:r.status==='paid'?'':'amber', go:'pay', title:'Payment '+(r.status==='paid'?'done':'rejected')+' — '+c[2]+' '+rupee(r.amt), text:r.status==='paid'?'Paid by '+((r.paid||{}).by||''):((r.rej||{}).why||'')}); }); }catch(e){}
   try{ wfEvents().forEach(x=>ev.push(x)); }catch(e){}
   const pr = alertPrefs();
   return ev.filter(e=>pr[e.k]!==0).map(evLink).sort((a,b)=>b.ts-a.ts);
@@ -5393,6 +5403,134 @@ function creqBind(el, sid){
     Promise.all(Object.entries(L).map(([iid,l])=>db.ref(P+'cstock/'+sid+'/'+iid).transaction(cur=>({ q:Math.max(0,Math.round(((cur&&cur.q!=null?+cur.q:0)-l.q)*100)/100), ts:now, by:me.name })).then(()=>db.ref(P+'cstockLog/'+todayKey()+'/'+sid).push({ id:iid, t:'issue', q:l.q, by:me.name, ts:now, to:r.by }))))
       .then(()=>db.ref(P+'creq/'+d+'/'+sid+'/'+id).update({ status:'issued', issued:{ by:me.name, ts:now, lines:L } })).then(()=>toast('Issued — stock room updated')); });
   el.querySelectorAll('[data-cqno]').forEach(b=>b.onclick=()=>{ const [d,id] = b.dataset.cqno.split('|'), why = prompt('Reason (shown to the requester)', 'Not in stock'); if (why==null) return; db.ref(P+'creq/'+d+'/'+sid+'/'+id).update({ status:'rejected', note2:why, rejectedBy:me.name, rejectedTs:Date.now() }); });
+}
+
+/* ============ PAYMENT TICKETS (raise a request + vendor QR → managers pay → recorded for accounts) ============ */
+let payData = {}, payImgC = {}, pyTab = 'open', pyMonth = '', pyCat = '', pyQr = '', pyProof = '';
+const PAY_CATS = [['diesel','⛽','Diesel'],['toll','🛣️','Toll / parking'],['repair','🔧','Repair / spares'],['veg','🥬','Vegetables'],['grocery','🛒','Groceries / provisions'],['gas','🔥','Gas cylinder'],['meat','🍗','Chicken / eggs / batter'],['vendor','🧾','Vendor bill'],['advance','🙋','Staff advance'],['other','📌','Other']];
+const PAY_DRIVER = ['diesel','toll','repair','other'];
+const PAYERS = ['admin','prodmanager','opsmanager','purchase'];
+const isPayer = () => !!me && PAYERS.includes(me.role);
+const payCat = k => PAY_CATS.find(c=>c[0]===k) || PAY_CATS[PAY_CATS.length-1];
+const rupee = n => '₹'+(Math.round((+n||0)*100)/100).toLocaleString('en-IN');
+const PAY_ST = { requested:['🟡 Waiting for payment','#8a5a00'], paid:['✅ Paid','#1b7a4b'], rejected:['✖ Rejected','#b3261e'], cancelled:['⚪ Cancelled','#666'] };
+const payAgo = ts => { const m = Math.max(0, Math.round((Date.now()-ts)/60000)); return m<1?'just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' h ago':Math.floor(m/1440)+' d ago'; };
+function payImgLoad(key, cb){ if (payImgC[key]!=null) return cb(payImgC[key]); db.ref(P+'payimg/'+key).once('value').then(s=>{ payImgC[key] = s.val()||''; cb(payImgC[key]); }).catch(()=>cb('')); }
+function pyCompress(file){
+  return new Promise((res,rej)=>{ const url = URL.createObjectURL(file), im = new Image();
+    im.onload = ()=>{ URL.revokeObjectURL(url); let max = 1000;
+      const run = ()=>{ const sc = Math.min(1, max/Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1,Math.round(im.width*sc)); c.height = Math.max(1,Math.round(im.height*sc));
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0,c.width,c.height);
+        let q = .85, d = c.toDataURL('image/jpeg',q); while (d.length>170000 && q>.5){ q -= .07; d = c.toDataURL('image/jpeg',q); }
+        if (d.length>170000 && max>500){ max = Math.round(max*.8); return run(); } res(d); }; run(); };
+    im.onerror = ()=>rej(new Error('Not an image')); im.src = url; });
+}
+function payForm(){
+  pyCat = me.role==='driver' ? 'diesel' : ''; pyQr = '';
+  const cats = PAY_CATS.filter(c=>me.role==='driver' ? PAY_DRIVER.includes(c[0]) : (c[0]!=='advance' || isPayer()));
+  openSheet(`<h3 style="margin:0 0 8px">💸 New payment request</h3>
+    <div class="sub">Raise this <b>before</b> paying. Managers get a loud alert, pay by GPay and it is recorded for accounts.</div>
+    <div class="chips" id="py_cats" style="margin-top:6px">${cats.map(c=>`<div class="chip ${c[0]===pyCat?'active':''}" data-pyc="${c[0]}">${c[1]} ${c[2]}</div>`).join('')}</div>
+    <input id="py_amt" type="number" inputmode="decimal" min="0" step="any" placeholder="Amount ₹" style="margin-top:6px">
+    <input id="py_ven" placeholder="Vendor / shop / person name" style="margin-top:6px">
+    <div id="py_dz" style="display:${pyCat==='diesel'?'block':'none'}"><input id="py_veh" placeholder="Vehicle number" style="margin-top:6px"><input id="py_ltr" type="number" inputmode="decimal" step="any" placeholder="Litres (approx.)" style="margin-top:6px"></div>
+    <input id="py_note" placeholder="What is it for? (note)" style="margin-top:6px">
+    <div class="sub" style="margin-top:8px"><b>Vendor's payment QR</b> (GPay / PhonePe QR photo or screenshot)</div>
+    <input id="py_qrf" type="file" accept="image/*" style="margin-top:4px"><div id="py_qrp" style="margin-top:6px"></div>
+    <input id="py_upi" placeholder="…or vendor UPI ID / mobile (optional)" style="margin-top:6px">
+    <label class="row" style="gap:8px;margin-top:8px"><input type="checkbox" id="py_urg" style="width:auto"> <span>🔴 Urgent — vehicle / work is waiting</span></label>
+    <button class="btn save" id="py_send" style="margin-top:10px">📤 Send to managers</button><button class="btn" id="py_x" style="margin-top:6px">Cancel</button>`);
+  $('py_cats').onclick = e=>{ const c = e.target.closest('[data-pyc]'); if (!c) return; pyCat = c.dataset.pyc; $('py_cats').querySelectorAll('.chip').forEach(x=>x.classList.toggle('active', x===c)); $('py_dz').style.display = pyCat==='diesel'?'block':'none'; };
+  $('py_qrf').onchange = e=>{ const f = e.target.files[0]; if (!f) return; pyCompress(f).then(d=>{ pyQr = d; $('py_qrp').innerHTML = `<img src="${d}" style="max-width:100%;max-height:220px;border-radius:8px;border:1px solid var(--line)">`; }).catch(()=>toast('Could not read this photo')); };
+  $('py_x').onclick = closeSheet;
+  $('py_send').onclick = () => {
+    const amt = num($('py_amt').value), ven = $('py_ven').value.trim(), upi = $('py_upi').value.trim();
+    if (!pyCat) return toast('Choose what it is for');
+    if (!(amt>0)) return toast('Enter the amount');
+    if (!ven) return toast('Enter the vendor name');
+    if (!pyQr && !upi) return toast('Upload the vendor QR (or enter a UPI ID)');
+    if (pyCat==='diesel' && !$('py_veh').value.trim()) return toast('Enter the vehicle number');
+    const b = $('py_send'); b.disabled = true;
+    const ref = db.ref(P+'pay').push(), id = ref.key;
+    const rec = { cat:pyCat, amt, vendor:ven, upi:upi||null, note:$('py_note').value.trim()||null, vehicle: pyCat==='diesel' ? $('py_veh').value.trim() : null, litres: pyCat==='diesel' ? (num($('py_ltr').value)||null) : null,
+      urgent: $('py_urg').checked||null, hasQr: !!pyQr, status:'requested', by:me.name, byId:me.id, role:me.role, siteId:me.siteId||'all', ts:Date.now() };
+    const w = [ref.set(rec)]; if (pyQr) w.push(db.ref(P+'payimg/'+id).set(pyQr));
+    Promise.all(w).then(()=>{ payImgC[id] = pyQr; pyQr = ''; closeSheet(); toast('✅ Sent to managers'); pyTab = 'open'; renderPay(); }).catch(()=>{ b.disabled = false; toast('Could not send — check network'); });
+  };
+}
+function payDetail(id){
+  const r = payData[id]; if (!r) return; const c = payCat(r.cat), st = PAY_ST[r.status]||PAY_ST.requested, payer = isPayer(), open = r.status==='requested';
+  const upiLink = r.upi ? `upi://pay?pa=${encodeURIComponent(r.upi)}&pn=${encodeURIComponent(r.vendor||'')}&am=${r.amt}&cu=INR&tn=${encodeURIComponent((c[2]||'')+' '+(r.note||''))}` : '';
+  openSheet(`<h3 style="margin:0">${c[1]} ${esc(c[2])} — ${rupee(r.amt)}</h3>
+    <div class="sub"><b style="color:${st[1]}">${st[0]}</b>${r.urgent?' · 🔴 urgent':''}<br>Requested by <b>${esc(r.by||'')}</b> · ${esc(((ROLES[r.role]||{}).label)||'')} · ${new Date(r.ts).toLocaleString()}<br>Vendor: <b>${esc(r.vendor||'')}</b>${r.vehicle?'<br>Vehicle: <b>'+esc(r.vehicle)+'</b>'+(r.litres?' · '+r.litres+' L':''):''}${r.note?'<br>'+esc(r.note):''}${r.upi?'<br>UPI: <b>'+esc(r.upi)+'</b>':''}</div>
+    ${r.hasQr ? `<div id="pyd_q" style="margin-top:8px;text-align:center" class="sub">Loading QR…</div>` : ''}
+    ${r.status==='paid' ? `<div class="notice info" style="margin-top:8px">✅ Paid ${rupee((r.paid||{}).amt!=null?r.paid.amt:r.amt)} by <b>${esc((r.paid||{}).by||'')}</b> · ${esc((r.paid||{}).mode||'')}${(r.paid||{}).ref?' · Ref '+esc(r.paid.ref):''} · ${r.paid&&r.paid.ts?new Date(r.paid.ts).toLocaleString():''}${r.paid&&r.paid.proof?'<div id="pyd_p" style="margin-top:6px"></div>':''}</div>` : ''}
+    ${r.status==='rejected' ? `<div class="notice" style="margin-top:8px">✖ Rejected by ${esc((r.rej||{}).by||'')}: ${esc((r.rej||{}).why||'')}</div>` : ''}
+    ${payer&&open ? `<div class="sub" style="margin-top:8px">Pay with GPay: <b>open GPay → Scan any QR → pick the QR image from gallery</b>${upiLink?' or tap the UPI button':''}. Then mark it paid here.</div>
+      ${upiLink?`<a class="btn" href="${upiLink}" style="display:block;text-align:center;margin-top:6px;text-decoration:none">📲 Open in UPI app</a>`:''}
+      <button class="btn save" id="pyd_paid" style="margin-top:8px">✅ Mark as paid</button><button class="btn danger" id="pyd_rej" style="margin-top:6px">✖ Reject</button>` : ''}
+    ${open && r.byId===me.id && !payer ? `<button class="btn danger" id="pyd_cancel" style="margin-top:8px">Cancel request</button>` : ''}
+    <button class="btn" id="pyd_x" style="margin-top:6px">Close</button>`);
+  $('pyd_x').onclick = closeSheet;
+  if (r.hasQr) payImgLoad(id, d=>{ const q = $('pyd_q'); if (!q) return; q.innerHTML = d ? `<img src="${d}" style="max-width:100%;max-height:60vh;border-radius:8px;border:1px solid var(--line)"><div style="margin-top:6px"><a class="btn" download="payment-qr-${id}.jpg" href="${d}" style="text-decoration:none;display:inline-block">⬇ Save QR image</a></div>` : 'QR not available'; });
+  if (r.paid && r.paid.proof) payImgLoad(id+'_p', d=>{ const q = $('pyd_p'); if (q && d) q.innerHTML = `<img src="${d}" style="max-width:100%;max-height:40vh;border-radius:8px">`; });
+  const cancel = $('pyd_cancel'); if (cancel) cancel.onclick = ()=>{ if (!confirm('Cancel this request?')) return; db.ref(P+'pay/'+id).transaction(x=>x&&x.status==='requested'?Object.assign(x,{status:'cancelled',upd:Date.now()}):x).then(()=>{ closeSheet(); toast('Cancelled'); }); };
+  const rej = $('pyd_rej'); if (rej) rej.onclick = ()=>{ const why = prompt('Reason for rejecting?'); if (why==null) return;
+    db.ref(P+'pay/'+id).transaction(x=>x&&x.status==='requested'?Object.assign(x,{status:'rejected',rej:{by:me.name,byId:me.id,why:why||'Not approved',ts:Date.now()},upd:Date.now()}):undefined).then(t=>{ closeSheet(); toast(t.committed?'Rejected':'Already handled by someone else'); }); };
+  const pd = $('pyd_paid'); if (pd) pd.onclick = ()=>payPaidForm(id);
+}
+function payPaidForm(id){
+  const r = payData[id]; if (!r) return; pyProof = '';
+  openSheet(`<h3 style="margin:0">✅ Mark paid — ${rupee(r.amt)}</h3><div class="sub">${esc(payCat(r.cat)[2])} · ${esc(r.vendor||'')}</div>
+    <input id="pp_amt" type="number" inputmode="decimal" step="any" value="${r.amt}" style="margin-top:8px">
+    <div class="chips" id="pp_mode" style="margin-top:6px">${['GPay','PhonePe','Cash','Bank transfer'].map((m,i)=>`<div class="chip ${i===0?'active':''}" data-m="${m}">${m}</div>`).join('')}</div>
+    <input id="pp_ref" placeholder="UPI ref / transaction ID (optional)" style="margin-top:6px">
+    <div class="sub" style="margin-top:6px">Payment screenshot (optional, for accounts)</div><input id="pp_f" type="file" accept="image/*"><div id="pp_p" style="margin-top:6px"></div>
+    <button class="btn save" id="pp_ok" style="margin-top:10px">Save as paid</button><button class="btn" id="pp_x" style="margin-top:6px">Back</button>`);
+  let mode = 'GPay'; $('pp_mode').onclick = e=>{ const c = e.target.closest('[data-m]'); if (!c) return; mode = c.dataset.m; $('pp_mode').querySelectorAll('.chip').forEach(x=>x.classList.toggle('active', x===c)); };
+  $('pp_f').onchange = e=>{ const f = e.target.files[0]; if (!f) return; pyCompress(f).then(d=>{ pyProof = d; $('pp_p').innerHTML = `<img src="${d}" style="max-width:100%;max-height:160px;border-radius:8px">`; }); };
+  $('pp_x').onclick = ()=>payDetail(id);
+  $('pp_ok').onclick = ()=>{ const amt = num($('pp_amt').value); if (!(amt>0)) return toast('Enter the amount paid'); const b = $('pp_ok'); b.disabled = true;
+    const paid = { by:me.name, byId:me.id, ts:Date.now(), amt, mode, ref:$('pp_ref').value.trim()||null, proof: !!pyProof };
+    db.ref(P+'pay/'+id).transaction(x=>x&&x.status==='requested'?Object.assign(x,{status:'paid',paid,upd:Date.now()}):undefined).then(t=>{
+      if (!t.committed){ closeSheet(); return toast('Already handled by someone else'); }
+      const done = ()=>{ closeSheet(); toast('✅ Recorded as paid'); };
+      if (pyProof){ payImgC[id+'_p'] = pyProof; db.ref(P+'payimg/'+id+'_p').set(pyProof).then(done); } else done(); }).catch(()=>{ b.disabled = false; toast('Could not save — check network'); }); };
+}
+const payCsv = rows => 'Date,Time,Category,Vendor,Vehicle,Litres,Amount,Mode,Reference,Requested by,Paid by,Note\n' + rows.map(([,r])=>{ const p = r.paid||{}, d = new Date(p.ts||r.ts); return [d.toLocaleDateString('en-GB'), d.toLocaleTimeString('en-GB').slice(0,5), payCat(r.cat)[2], r.vendor, r.vehicle||'', r.litres||'', p.amt!=null?p.amt:r.amt, p.mode||'', p.ref||'', r.by, p.by||'', r.note||''].map(v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"').join(','); }).join('\n');
+function renderPay(){
+  const el = $('p-pay'); if (!el || !me) return;
+  if (el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { skippedRender = true; return; }
+  if ($('sheet').classList.contains('show')) return;
+  const payer = isPayer(), all = Object.entries(payData||{}).filter(([,r])=>r&&r.ts).sort((a,b)=>b[1].ts-a[1].ts), view = payer ? all : all.filter(([,r])=>r.byId===me.id);
+  const pend = view.filter(([,r])=>r.status==='requested'), done = view.filter(([,r])=>r.status!=='requested');
+  if (!payer && pyTab==='acc') pyTab = 'open'; if (!pyMonth) pyMonth = todayKey().slice(0,7);
+  const card = ([id,r])=>{ const c = payCat(r.cat), st = PAY_ST[r.status]||PAY_ST.requested, late = r.status==='requested' && Date.now()-r.ts>20*60000;
+    return `<div class="card tap" data-pay="${id}" style="border-left:4px solid ${r.urgent&&r.status==='requested'?'#b3261e':st[1]}"><div class="row"><b class="grow">${c[1]} ${esc(c[2])} · ${esc(r.vendor||'')}</b><b>${rupee(r.status==='paid'&&r.paid&&r.paid.amt!=null?r.paid.amt:r.amt)}</b></div>
+      <div class="sub">${esc(r.by||'')}${r.vehicle?' · '+esc(r.vehicle)+(r.litres?' · '+r.litres+' L':''):''} · ${payAgo(r.ts)}${r.hasQr?' · 📷 QR':''}</div>
+      <div class="sub" style="color:${late?'#b3261e':st[1]};font-weight:700">${r.urgent&&r.status==='requested'?'🔴 URGENT · ':''}${st[0]}${late?' · waiting '+Math.round((Date.now()-r.ts)/60000)+' min':''}${r.status==='paid'&&r.paid?' · '+esc(r.paid.by||'')+' · '+esc(r.paid.mode||''):''}</div></div>`; };
+  let h = `<h2>💸 Payments</h2><button class="btn save" id="py_new">➕ New payment request</button>
+    <div class="chips" style="margin-top:8px"><div class="chip ${pyTab==='open'?'active':''}" data-pt="open">🟡 ${payer?'To pay':'Waiting'} (${pend.length})</div><div class="chip ${pyTab==='done'?'active':''}" data-pt="done">History</div>${payer?`<div class="chip ${pyTab==='acc'?'active':''}" data-pt="acc">📒 Accounts</div>`:''}</div>`;
+  if (pyTab==='open') h += pend.length ? pend.sort((a,b)=>(b[1].urgent?1:0)-(a[1].urgent?1:0)||a[1].ts-b[1].ts).map(card).join('') : '<div class="empty">No pending payments ✔</div>';
+  else if (pyTab==='done') h += done.length ? done.slice(0,60).map(card).join('') : '<div class="empty">Nothing yet</div>';
+  else {
+    const mrows = all.filter(([,r])=>r.status==='paid' && keyOf(new Date((r.paid||{}).ts||r.ts)).slice(0,7)===pyMonth);
+    const by = {}; mrows.forEach(([,r])=>{ const v = (r.paid&&r.paid.amt!=null)?+r.paid.amt:+r.amt; by[r.cat] = (by[r.cat]||0)+v; }); const tot = Object.values(by).reduce((s,v)=>s+v,0);
+    h += `<div class="card"><div class="row"><b class="grow">Month</b><input type="month" id="py_mon" value="${pyMonth}" style="width:auto"></div>
+      <div class="row" style="margin-top:6px"><b class="grow">Total paid</b><b style="font-size:20px">${rupee(tot)}</b></div>
+      ${Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="row" style="margin-top:4px"><span class="grow">${payCat(k)[1]} ${esc(payCat(k)[2])}</span><b>${rupee(v)}</b></div>`).join('')||'<div class="sub">No paid tickets this month.</div>'}
+      <div class="sub" style="margin-top:6px">Pending now: ${pend.length} · ${rupee(pend.reduce((s,[,r])=>s+(+r.amt||0),0))}</div>
+      <div class="two" style="margin-top:8px"><button class="btn" id="py_csv">⬇ Download CSV</button><button class="btn" id="py_wa">📲 WhatsApp summary</button></div></div>
+      ${mrows.map(card).join('')}`;
+    el._rows = mrows; el._by = by; el._tot = tot;
+  }
+  el.innerHTML = h;
+  $('py_new').onclick = payForm;
+  el.querySelectorAll('[data-pt]').forEach(c=>c.onclick = ()=>{ pyTab = c.dataset.pt; renderPay(); });
+  el.querySelectorAll('[data-pay]').forEach(c=>c.onclick = ()=>payDetail(c.dataset.pay));
+  const mon = $('py_mon'); if (mon) mon.onchange = ()=>{ pyMonth = mon.value || pyMonth; mon.blur(); renderPay(); };
+  const csv = $('py_csv'); if (csv) csv.onclick = ()=>{ const b = new Blob([payCsv(el._rows||[])], {type:'text/csv'}), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'payments-'+pyMonth+'.csv'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500); };
+  const wa = $('py_wa'); if (wa) wa.onclick = ()=>{ const by = el._by||{}; shareWhatsApp(`*Payments — ${pyMonth}*\n`+Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${payCat(k)[1]} ${payCat(k)[2]}: ${rupee(v)}`).join('\n')+`\n*Total: ${rupee(el._tot||0)}*`); };
 }
 
 /* ============ MEAL PLAN (menu per counter & meal — pre-loaded daily, editable, shared) ============ */

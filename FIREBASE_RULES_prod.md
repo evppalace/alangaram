@@ -82,3 +82,10 @@ prod_orders/<YYYY-MM-DD>/<counterId>/o/<orderId>, with a daily token counter at 
 "prod_creq": { ".read": true, ".write": true },
 "prod_cstockDay": { ".read": true, ".write": true }
 ```
+
+### Payment tickets
+`prod_pay` (tickets) and `prod_payimg` (vendor QR / payment proof images, loaded one at a time) — same open rules for now:
+```
+"prod_pay": { ".read": true, ".write": true, ".indexOn": ["ts"] },
+"prod_payimg": { ".read": true, ".write": true }
+```
