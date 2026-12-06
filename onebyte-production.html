@@ -2679,7 +2679,9 @@ const STARTER_USERS = [
   {name:'Teleperformance Supervisor', username:'tp.supervisor',   password:'TpSup@2026',   role:'supervisor', site:'tele'},
   {name:'Teleperformance Counter',    username:'tp.counter',      password:'TpCtr@2026',   role:'counter',    site:'tele'},
   {name:'HDFC Supervisor',            username:'hdfc.supervisor', password:'HdfcSup@2026', role:'supervisor', site:'hdfc'},
-  {name:'HDFC Counter',               username:'hdfc.counter',    password:'HdfcCtr@2026', role:'counter',    site:'hdfc'}
+  {name:'HDFC Counter',               username:'hdfc.counter',    password:'HdfcCtr@2026', role:'counter',    site:'hdfc'},
+  {name:'Dosa Master – Kalyana Sapadu', username:'dosa.ks',  password:'DosaKS@2026',  role:'dosamaster', site:['kalyana','sapadu','ks']},
+  {name:'Dosa Master – GNB',           username:'dosa.gnb', password:'DosaGNB@2026', role:'dosamaster', site:['grand nikkah','nikkah','gnb']}
 ];
 function genPw(){ const w=['Kitchen','Spice','Idli','Sambar','Rasam','Pongal','Vada','Dosa'][Math.floor(Math.random()*8)]; return w+'@'+(1000+Math.floor(Math.random()*9000)); }
 function credsText(){
@@ -2702,7 +2704,7 @@ function renderUsers(){
   $('addUser').onclick = ()=>userForm(null);
   $('starterUsers').onclick = ()=>{
     const have = new Set(Object.values(users).map(x=>(x.username||'').toLowerCase()));
-    const find = k=>Object.entries(sites).find(([i,x])=>(x.name||'').toLowerCase().includes(k));
+    const find = k=>{ const ks=[].concat(k); for (const q of ks){ const f=Object.entries(sites).find(([i,x])=>(x.name||'').toLowerCase().includes(q)); if (f) return f; } return null; };
     const add = STARTER_USERS.filter(x=>!have.has(x.username));
     if (!add.length){ toast('Starter logins already exist'); return; }
     if (!confirm('Create '+add.length+' logins? Change the passwords afterwards.')) return;
