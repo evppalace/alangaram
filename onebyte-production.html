@@ -221,6 +221,11 @@ label{font-weight:700;color:var(--muted);font-size:12px;letter-spacing:.2px}
 .greet:after{content:"";position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.12)}
 .greet small{opacity:.85;font-size:12px}.greet b{display:block;font-size:21px;margin:2px 0 4px}.greet .pillrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;position:relative;z-index:1}
 .greet button.pill{font-family:inherit;color:inherit;cursor:pointer}.greet .pill.go:after{content:' ›';opacity:.8}.greet .pill.warn{background:rgba(255,183,3,.35);border-color:rgba(255,214,102,.6)}.greet .pill:active{transform:scale(.96)}
+.hmwiz{padding:16px}.hmtitle{font-size:18px;font-weight:800}.hmstep{display:flex;align-items:center;gap:8px;font-weight:800;margin:16px 0 8px}.hmstep i{width:24px;height:24px;border-radius:50%;background:var(--green);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px}
+.hmsites{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hmsite{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:92px;padding:12px 8px;border-radius:16px;border:1.5px solid var(--line);background:var(--card);color:inherit;font:inherit;font-weight:700;font-size:13.5px;text-align:center;cursor:pointer}
+.hmsite.on{border-color:var(--green);background:linear-gradient(160deg,rgba(0,168,107,.22),rgba(0,168,107,.06));box-shadow:0 0 0 2px rgba(0,168,107,.3)}.hmsite:active{transform:scale(.97)}
+.hmalerts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.hmal{flex:1;min-width:140px;border-radius:14px;padding:11px 12px;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;color:inherit;border:1.5px solid}.hmal.red{border-color:#b3261e;background:rgba(179,38,30,.14)}.hmal.amber{border-color:#d19a2a;background:rgba(209,154,42,.16)}
+.hmsc{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.hmsc button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 4px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer;text-align:center}.hmsc button i{font-style:normal;font-size:26px}.hmsc button:active{transform:scale(.96)}
 .card[data-jump]{cursor:pointer}.card[data-jump]:active{transform:scale(.99)}
 .greet .pill{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.22);border-radius:99px;padding:5px 11px;font-size:12px;font-weight:700}
 .qa{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 6px}
@@ -1531,6 +1536,48 @@ function bigActionsHtml(){
   if (!list.length) return '';
   return `<h2 class="bighd">My jobs</h2><div class="bigacts n${list.length}">${list.map(a=>`<button type="button" class="bigact" data-big="${a[0]}"><i>${a[1]}</i><b>${a[2]}</b><small>${a[3]}</small></button>`).join('')}</div>`;
 }
+/* ============ SIMPLE HOME for Admin / Production & Operations managers ============
+ * Pick the date → pick the location → pick the meals (All meals by default) → the pre-loaded menu opens right here to edit & publish. */
+const simpleHome = () => !!me && canMp() && !homeFull;
+function renderHomeSimple(el){
+  if (!hmInit){ hmInit = true; mpDate = tomorrowKey(); }
+  if (!el.querySelector('#hmTop')) el.innerHTML = '<div id="hmTop"></div><div id="hmMp"></div><div id="hmBot"></div>';
+  renderMplan();
+}
+function renderHomeTop(){
+  const top = $('hmTop'), bot = $('hmBot'); if (!top || !bot || !me) return;
+  if (top.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { skippedRender = true; return; }
+  const vs = visibleSites(), hr = new Date().getHours(), gr = hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
+  if (vs.length===1 && !mpSite) mpSite = vs[0][0];
+  const lowN = Object.entries(items).filter(([id,i])=>i.active!==false && i.type==='raw' && i.minStock>0 && stockOf(id)<=i.minStock).length;
+  const payN = Object.values(payData||{}).filter(r=>r && r.status==='requested' && payCanAct(r)).length;
+  const sel = mpSite==='all' ? vs : vs.filter(([sid])=>sid===mpSite);
+  const meals = MEALS.filter(m=>sel.some(([,st])=>(st.meals&&st.meals.length?st.meals:MEALS).includes(m)));
+  if (mpMealSel!=='all' && !meals.includes(mpMealSel)) mpMealSel = 'all';
+  const wd = new Date(mpDate+'T00:00:00').toLocaleDateString(LOC(), {weekday:'long', day:'numeric', month:'short'});
+  top.innerHTML = `<div class="greet"><div class="crest"></div><small>${gr}</small><b>${esc(me.name)}</b><small>${new Date().toLocaleDateString(LOC(), {weekday:'long', day:'numeric', month:'long'})} · ${esc(ROLES[me.role].label)}</small></div>
+    ${bigAttHtml()}
+    ${lowN||payN?`<div class="hmalerts">${payN?`<button class="hmal red" data-hg="pay">💸 ${payN} payment${payN>1?'s':''} waiting ›</button>`:''}${lowN?`<button class="hmal amber" data-hg="low">⚠️ ${lowN} low stock ›</button>`:''}</div>`:''}
+    <div class="card hmwiz"><div class="hmtitle">🍽️ Send meal plan</div>
+      <div class="hmstep"><i>1</i> Which day?</div>
+      <div class="chips" style="margin:0"><div class="chip ${mpDate===tomorrowKey()?'on':''}" data-hd="${tomorrowKey()}">Tomorrow</div><div class="chip ${mpDate===todayKey()?'on':''}" data-hd="${todayKey()}">Today</div><input type="date" id="hm_date" value="${mpDate}" style="width:auto;flex:1;min-width:140px"></div>
+      <div class="sub" style="margin-top:4px"><b>${esc(wd)}</b></div>
+      <div class="hmstep"><i>2</i> Which location?</div>
+      <div class="hmsites">${vs.map(([sid,st])=>`<button class="hmsite ${mpSite===sid?'on':''}" data-hs="${sid}">${logoImg(st,34)||'<span style="font-size:26px">🏢</span>'}<span>${esc(st.name)}</span></button>`).join('')}${vs.length>1?`<button class="hmsite ${mpSite==='all'?'on':''}" data-hs="all"><span style="font-size:26px">🏢</span><span>All locations</span></button>`:''}</div>
+      ${mpSite?`<div class="hmstep"><i>3</i> Which meals?</div><select id="hm_meal"><option value="all" ${mpMealSel==='all'?'selected':''}>🍽️ All meals</option>${meals.map(m=>`<option value="${m}" ${mpMealSel===m?'selected':''}>${MEAL_ICON[m]||''} ${m.charAt(0).toUpperCase()+m.slice(1)}</option>`).join('')}</select>
+      <div class="sub" style="margin-top:6px">The usual menu is already loaded below — change quantities, add or remove dishes, then Publish.</div>`:'<div class="sub" style="margin-top:10px">👆 Pick a location to see its pre-loaded menu.</div>'}
+    </div>`;
+  const qa = tabsFor().filter(x=>!['home','mplan'].includes(x) && NAV[x]);
+  bot.innerHTML = `<h2>Shortcuts</h2><div class="hmsc">${qa.map(x=>`<button data-qa="${x}"><i>${NAV[x][0]}</i><span>${NAV[x][1]}</span></button>`).join('')}</div>
+    <button class="btn sec" id="hm_full" style="margin-top:14px">📊 Full dashboard</button>`;
+  top.querySelectorAll('[data-hd]').forEach(c=>c.onclick=()=>{ mpDate = c.dataset.hd; renderMplan(); });
+  const hd = $('hm_date'); if (hd) hd.onchange = ()=>{ if (hd.value){ hd.blur(); mpDate = hd.value; renderMplan(); } };
+  top.querySelectorAll('[data-hs]').forEach(c=>c.onclick=()=>{ mpSite = c.dataset.hs; mpMealSel = 'all'; renderMplan(); });
+  const hm = $('hm_meal'); if (hm) hm.onchange = ()=>{ mpMealSel = hm.value; hm.blur(); renderMplan(); };
+  top.querySelectorAll('[data-hg]').forEach(b=>b.onclick=()=>{ userNav = true; if (b.dataset.hg==='low'){ stockMode = 'low'; go('stock'); } else go('pay'); });
+  bot.querySelectorAll('[data-qa]').forEach(b=>b.onclick=()=>{ userNav = true; go(b.dataset.qa); });
+  $('hm_full').onclick = ()=>{ homeFull = true; renderHome(); };
+}
 /* one big sign-in / sign-out button right on the home screen */
 function bigAttHtml(){
   if (!me || me.id==='setup' || me.role==='aggregator' || me.role==='driver' || !can('attend')) return '';
@@ -1543,6 +1590,7 @@ function bigAttHtml(){
 function renderHome(){
   const el = $('p-home');
   if (me && me.role==='driver'){ renderDriverHome(el); return; }
+  if (simpleHome()){ renderHomeSimple(el); return; }
   if (el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { skippedRender = true; return; }
   const list = Object.entries(items).filter(([,i])=>i.active!==false);
   const raw = list.filter(([,i])=>i.type==='raw');
@@ -1565,7 +1613,7 @@ function renderHome(){
   const hr = new Date().getHours(), gr = hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
   const qa = tabsFor().filter(x=>x!=='home').slice(0,8);
   const lite = ['cook','kitchen','supervisor','counter'].includes(me.role);
-  el.innerHTML = `
+  el.innerHTML = `${me && canMp() ? '<button class="btn sec" id="hm_simple" style="margin-bottom:10px">⬅ Simple home</button>' : ''}
     <div class="greet"><div class="crest"></div><small>${gr}</small><b>${esc(me.name)}</b><small>${new Date().toLocaleDateString(LOC(), {weekday:'long', day:'numeric', month:'long'})} · ${esc(ROLES[me.role].label)}</small>
       <div class="pillrow"><button class="pill go" data-pill="counters">🍽️ ${Object.keys(sites).length} counters</button><button class="pill go" data-pill="items">📦 ${list.length} items</button>${low.length?`<button class="pill go warn" data-pill="low">⚠️ ${low.length} low stock</button>`:''}</div></div>
     ${bigAttHtml()}${typeof complaintBtnHtml==='function'?complaintBtnHtml():''}${typeof orderBannerHtml==='function'?orderBannerHtml():''}${typeof nextCardHtml==='function'?nextCardHtml():''}
@@ -1612,6 +1660,7 @@ function renderHome(){
     else if (k==='exp' && can('stock')){ stockMode = 'exp'; go('stock'); }
     else if (k==='used' && can('issue')) go('issue');
     else if (k==='counters' && can('masters')) go('masters'); });
+  const hsv = $('hm_simple'); if (hsv) hsv.onclick = ()=>{ homeFull = false; el.innerHTML = ''; renderHome(); };
   const np=$('n_post'); if (np) np.onclick=postNotice;
   el.querySelectorAll('[data-trip]').forEach(c=>c.onclick=()=>{ openSid = c.dataset.trip; mDate = openSid.split('_')[0]; go('meals'); });
   el.querySelectorAll('[data-nd]').forEach(b=>b.onclick=()=>db.ref(P+'notices/'+b.dataset.nd).remove());
@@ -5590,6 +5639,7 @@ function renderPay(){
 }
 
 /* ============ MEAL PLAN (menu per counter & meal — pre-loaded daily, editable, shared) ============ */
+let mpSite = '', mpMealSel = 'all', homeFull = false, hmInit = false;
 let mplanData = {}, mpDate = (new Date().getHours()>=16 ? tomorrowKey() : todayKey()), mpDraft = {}, mpCustom = {};
 const canMp = () => me && ['admin','opsmanager','prodmanager'].includes(me.role);
 const mpRec = (d,site,meal) => (((mplanData||{})[d]||{})[site]||{})[meal] || null;
@@ -5611,16 +5661,18 @@ function mpText(){
     L.push('', '*'+st.name+' — '+m+'*'); a.forEach(l=>L.push('• '+mpName(l)+': *'+fmt(l.q)+' '+mpUnit(l)+'*')); }); });
   L.push('', '_OneByte Production — Kalyana Sapadu_'); return L.join('\n');
 }
-function renderMplan(){
-  const el = $('p-mplan'); if (!el) return;
+function renderMplan(){ const a = $('hmMp'), b = $('p-mplan'); if ($('hmTop')) renderHomeTop(); if (a) renderMplanTo(a, true); if (b) renderMplanTo(b, false); }
+function renderMplanTo(el, emb){
+  if (!el) return;
+  if (emb && !mpSite){ el.innerHTML = ''; return; }
   if (el.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { skippedRender = true; return; }
   const edit = canMp(), foods = Object.entries(items).filter(([,i])=>i.type==='food' && i.active!==false).sort((a,b)=>a[1].name.localeCompare(b[1].name));
   const wdName = new Date(mpDate+'T00:00:00').toLocaleDateString(LOC(), {weekday:'long'});
-  let html = `<h2>🍽️ Meal plan</h2><div class="card"><div class="chips" style="margin:0"><div class="chip ${mpDate===todayKey()?'on':''}" data-mpd="${todayKey()}">Today</div><div class="chip ${mpDate===tomorrowKey()?'on':''}" data-mpd="${tomorrowKey()}">Tomorrow</div></div>
+  let html = emb ? '' : `<h2>🍽️ Meal plan</h2><div class="card"><div class="chips" style="margin:0"><div class="chip ${mpDate===todayKey()?'on':''}" data-mpd="${todayKey()}">Today</div><div class="chip ${mpDate===tomorrowKey()?'on':''}" data-mpd="${tomorrowKey()}">Tomorrow</div></div>
     <div class="two"><div><label>Date</label><input type="date" id="mp_date" value="${mpDate}"></div><div><label>Day</label><div style="padding:11px 0;font-weight:700">${wdName}</div></div></div>
     <div class="sub">The menu is pre-loaded from the last ${wdName} menu (or the latest one). ${edit?'Change quantities, add or remove items, then Publish — the kitchen is notified.':'Prepared by the office.'}</div></div>`;
   const rows = [];
-  visibleSites().forEach(([sid,st])=>{ (st.meals&&st.meals.length?st.meals:MEALS).slice().sort((a,b)=>MEALS.indexOf(a)-MEALS.indexOf(b)).forEach(m=>{
+  visibleSites().forEach(([sid,st])=>{ if (emb && mpSite!=='all' && sid!==mpSite) return; (st.meals&&st.meals.length?st.meals:MEALS).slice().sort((a,b)=>MEALS.indexOf(a)-MEALS.indexOf(b)).forEach(m=>{ if (emb && mpMealSel!=='all' && m!==mpMealSel) return;
     const k = mpDate+'|'+sid+'|'+m, base = mpBase(mpDate,sid,m), lines = mpDraft[k]||base.lines, arr = mpArr(lines), rec = base.rec;
     const status = mpDraft[k] ? '<span class="badge amber">unsaved changes</span>' : rec ? (rec.pub?`<span class="badge">published ${hm(rec.pub)}</span>`:(rec.auto?'<span class="badge amber">auto-loaded · not confirmed</span>':'<span class="badge amber">saved · not published</span>')) : base.from ? `<span class="badge amber">pre-loaded from ${dayShort(base.from)}</span>` : '<span class="badge amber">empty</span>';
     if (!edit && !arr.length) return;
@@ -5639,7 +5691,7 @@ function renderMplan(){
   const nextO = lines => Object.values(lines||{}).reduce((a,l)=>Math.max(a,l.o||0),0)+1;
   const cur = k => { if (!mpDraft[k]){ const [d,sid,m] = k.split('|'); mpDraft[k] = JSON.parse(JSON.stringify(mpBase(d,sid,m).lines)); } return mpDraft[k]; };
   el.querySelectorAll('[data-mpd]').forEach(c=>c.onclick=()=>{ mpDate = c.dataset.mpd; renderMplan(); });
-  $('mp_date').onchange = ()=>{ if ($('mp_date').value){ mpDate = $('mp_date').value; renderMplan(); } };
+  const mdi = el.querySelector('#mp_date'); if (mdi) mdi.onchange = ()=>{ if (mdi.value){ mpDate = mdi.value; renderMplan(); } };
   el.querySelectorAll('.mpq').forEach(i=>i.onchange=()=>{ i.blur(); const ln = cur(i.dataset.k)[i.dataset.l]; if (ln) ln.q = Math.max(0, num(i.value)||0); renderMplan(); });
   el.querySelectorAll('[data-mprm]').forEach(b=>b.onclick=()=>{ const [k,l] = [b.dataset.mprm.slice(0,b.dataset.mprm.lastIndexOf('|')), b.dataset.mprm.slice(b.dataset.mprm.lastIndexOf('|')+1)]; delete cur(k)[l]; renderMplan(); });
   el.querySelectorAll('.mpadd').forEach(sel=>sel.onchange=()=>{ if (!sel.value) return; sel.blur(); const ln = cur(sel.dataset.k); ln[sel.value] = { id:sel.value, q:0, o:nextO(ln), add:true }; renderMplan(); });
@@ -5654,9 +5706,9 @@ function renderMplan(){
   el.querySelectorAll('[data-mpsave]').forEach(b=>b.onclick=()=>persist(b.dataset.mpsave,false).then(()=>toast('Meal plan saved')));
   el.querySelectorAll('[data-mppub]').forEach(b=>b.onclick=()=>persist(b.dataset.mppub,true).then(()=>toast('📣 Published — kitchen notified')));
   el.querySelectorAll('[data-mpreset]').forEach(b=>b.onclick=()=>{ if (!confirm('Discard this meal\'s changes and reload the last menu?')) return; const k = b.dataset.mpreset, [d,sid,m] = k.split('|'); delete mpDraft[k]; db.ref(P+'mplan/'+d+'/'+sid+'/'+m).remove().then(()=>{ renderMplan(); toast('Reloaded from last menu'); }); });
-  const all = $('mp_all'); if (all) all.onclick = ()=>{ if (!confirm('Publish every meal shown for this day?')) return; Promise.all(rows.map(k=>persist(k,true))).then(()=>toast('📣 Whole day published')); };
-  $('mp_wa').onclick = ()=>{ const url='https://wa.me/?text='+encodeURIComponent(mpText()); const x=window.open(url,'_blank'); if(!x) location.href=url; };
-  $('mp_copy').onclick = ()=>copyText(mpText());
+  const all = el.querySelector('#mp_all'); if (all) all.onclick = ()=>{ if (!confirm('Publish every meal shown for this day?')) return; Promise.all(rows.map(k=>persist(k,true))).then(()=>toast('📣 Whole day published')); };
+  el.querySelector('#mp_wa').onclick = ()=>{ const url='https://wa.me/?text='+encodeURIComponent(mpText()); const x=window.open(url,'_blank'); if(!x) location.href=url; };
+  el.querySelector('#mp_copy').onclick = ()=>copyText(mpText());
 }
 
 /* ============ COOKING PLAN (made by admin / production head, reaches all kitchen staff) ============ */
