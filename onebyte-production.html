@@ -220,6 +220,8 @@ label{font-weight:700;color:var(--muted);font-size:12px;letter-spacing:.2px}
 .greet{background:var(--g1);color:#fff;border-radius:24px;padding:18px 18px 16px;margin-bottom:14px;box-shadow:var(--shadow2);position:relative;overflow:hidden}
 .greet:after{content:"";position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.12)}
 .greet small{opacity:.85;font-size:12px}.greet b{display:block;font-size:21px;margin:2px 0 4px}.greet .pillrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;position:relative;z-index:1}
+.greet button.pill{font-family:inherit;color:inherit;cursor:pointer}.greet .pill.go:after{content:' ›';opacity:.8}.greet .pill.warn{background:rgba(255,183,3,.35);border-color:rgba(255,214,102,.6)}.greet .pill:active{transform:scale(.96)}
+.card[data-jump]{cursor:pointer}.card[data-jump]:active{transform:scale(.99)}
 .greet .pill{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.22);border-radius:99px;padding:5px 11px;font-size:12px;font-weight:700}
 .qa{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 6px}
 .qa button{border:none;background:var(--card);box-shadow:var(--shadow);border-radius:18px;padding:13px 4px 10px;font-size:11.5px;font-weight:700;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;transition:transform .12s}
@@ -1565,7 +1567,7 @@ function renderHome(){
   const lite = ['cook','kitchen','supervisor','counter'].includes(me.role);
   el.innerHTML = `
     <div class="greet"><div class="crest"></div><small>${gr}</small><b>${esc(me.name)}</b><small>${new Date().toLocaleDateString(LOC(), {weekday:'long', day:'numeric', month:'long'})} · ${esc(ROLES[me.role].label)}</small>
-      <div class="pillrow"><span class="pill">🍽️ ${Object.keys(sites).length} counters</span><span class="pill">📦 ${list.length} items</span>${low.length?`<span class="pill">⚠️ ${low.length} low stock</span>`:''}</div></div>
+      <div class="pillrow"><button class="pill go" data-pill="counters">🍽️ ${Object.keys(sites).length} counters</button><button class="pill go" data-pill="items">📦 ${list.length} items</button>${low.length?`<button class="pill go warn" data-pill="low">⚠️ ${low.length} low stock</button>`:''}</div></div>
     ${bigAttHtml()}${typeof complaintBtnHtml==='function'?complaintBtnHtml():''}${typeof orderBannerHtml==='function'?orderBannerHtml():''}${typeof nextCardHtml==='function'?nextCardHtml():''}
     ${bigActionsHtml()}
     <div class="qa">${qa.map(x=>`<button data-qa="${x}"><i>${NAV[x][0]}</i>${NAV[x][1]}</button>`).join('')}</div>
@@ -1580,11 +1582,11 @@ function renderHome(){
       <div class="card kpi-a ${can('purchase')?'tap':''}" data-kpi="pur"><div class="sub">Purchases today</div><div class="n">${purToday.length}</div>${purValue>0?`<div class="sub">₹${fmt(purValue)}</div>`:''}${can('purchase')?'<div class="sub kgo">Open purchases ›</div>':''}</div>
       <div class="card kpi-a ${can('issue')?'tap':''}" data-kpi="iss"><div class="sub">Issued to kitchen today</div><div class="n">${issToday}</div><div class="sub">entries</div>${can('issue')?'<div class="sub kgo">Open kitchen issue ›</div>':''}</div>
     </div>
-    ${low.length ? `<h2>Re-order now</h2>` + low.map(([id,i])=>`<div class="card low row"><div class="grow"><b>${esc(i.name)}</b><div class="sub">Minimum ${fmt(i.minStock)} ${esc(i.unit)}${vendorLine(i)}</div></div><div class="qty">${fmt(stockOf(id))} <small>${esc(i.unit)}</small></div></div>`).join('') : ''}
-    ${exp.length ? `<h2>Check expiry</h2>` + exp.map(e=>`<div class="card row" style="border-color:#EBB9B2"><div class="grow"><b>${esc(items[e.itemId].name)}</b><div class="sub">${e.expiry<t?'EXPIRED ':'Expires '}${esc(e.expiry)}${e.lot?' · lot '+esc(e.lot):''}${e.supplier?' · '+esc(e.supplier):''}</div></div><div class="qty">${fmt(e.qty)} <small>${esc(items[e.itemId].unit)} bought</small></div></div>`).join('') : ''}
-    ${usedList.length ? `<h2>Used today</h2><div class="card">${usedList.map(([id,v])=>esc(items[id].name)+' <b>'+fmt(v)+' '+esc(items[id].unit)+'</b>').join(' · ')}</div>` : ''}
+    ${low.length ? `<h2>Re-order now</h2>` + low.map(([id,i])=>`<div class="card low row" data-jump="low"><div class="grow"><b>${esc(i.name)}</b><div class="sub">Minimum ${fmt(i.minStock)} ${esc(i.unit)}${vendorLine(i)}</div></div><div class="qty">${fmt(stockOf(id))} <small>${esc(i.unit)}</small></div></div>`).join('') : ''}
+    ${exp.length ? `<h2>Check expiry</h2>` + exp.map(e=>`<div class="card row" data-jump="exp" style="border-color:#EBB9B2"><div class="grow"><b>${esc(items[e.itemId].name)}</b><div class="sub">${e.expiry<t?'EXPIRED ':'Expires '}${esc(e.expiry)}${e.lot?' · lot '+esc(e.lot):''}${e.supplier?' · '+esc(e.supplier):''}</div></div><div class="qty">${fmt(e.qty)} <small>${esc(items[e.itemId].unit)} bought</small></div></div>`).join('') : ''}
+    ${usedList.length ? `<h2>Used today</h2><div class="card" data-jump="used">${usedList.map(([id,v])=>esc(items[id].name)+' <b>'+fmt(v)+' '+esc(items[id].unit)+'</b>').join(' · ')}</div>` : ''}
     <h2>Counters</h2>
-    <div class="card">${Object.values(sites).map(s=>`<div class="row" style="margin:4px 0">${logoImg(s,30)}<div class="grow"><b>${esc(s.name)}</b><div class="sub">${aggOf(s)?esc(aggOf(s).name)+' · ':''}${esc(s.location||'')}${s.location?' · ':''}${(s.meals||[]).map(esc).join(' · ')}</div></div></div>`).join('') || '<span class="sub">No companies yet — add them in Masters.</span>'}</div>
+    <div class="card" data-jump="counters">${Object.values(sites).map(s=>`<div class="row" style="margin:4px 0">${logoImg(s,30)}<div class="grow"><b>${esc(s.name)}</b><div class="sub">${aggOf(s)?esc(aggOf(s).name)+' · ':''}${esc(s.location||'')}${s.location?' · ':''}${(s.meals||[]).map(esc).join(' · ')}</div></div></div>`).join('') || '<span class="sub">No companies yet — add them in Masters.</span>'}</div>
     <h2>Recent activity</h2>${recentLedger(6)}
     ${lite?'</details>':''}
     <div class="ksfoot"><div class="ksseal"><div class="kslogo-bg"></div></div>Internal production system for Kalyana Sapadu</div>
@@ -1601,6 +1603,15 @@ function renderHome(){
     else if (k==='exp' && can('stock')){ stockMode = 'exp'; go('stock'); }
     else if (k==='pur' && can('purchase')) go('purchase');
     else if (k==='iss' && can('issue')) go('issue'); });
+  el.querySelectorAll('[data-pill]').forEach(b=>b.onclick=()=>{ userNav = true; const k = b.dataset.pill;
+    if (k==='low' && can('stock')){ stockMode = 'low'; go('stock'); }
+    else if (k==='items') go(can('masters') ? 'masters' : can('stock') ? 'stock' : 'home');
+    else if (k==='counters') go(can('masters') ? 'masters' : can('cstock') ? 'cstock' : 'home'); });
+  el.querySelectorAll('[data-jump]').forEach(c=>c.onclick=()=>{ userNav = true; const k = c.dataset.jump;
+    if (k==='low' && can('stock')){ stockMode = 'low'; go('stock'); }
+    else if (k==='exp' && can('stock')){ stockMode = 'exp'; go('stock'); }
+    else if (k==='used' && can('issue')) go('issue');
+    else if (k==='counters' && can('masters')) go('masters'); });
   const np=$('n_post'); if (np) np.onclick=postNotice;
   el.querySelectorAll('[data-trip]').forEach(c=>c.onclick=()=>{ openSid = c.dataset.trip; mDate = openSid.split('_')[0]; go('meals'); });
   el.querySelectorAll('[data-nd]').forEach(b=>b.onclick=()=>db.ref(P+'notices/'+b.dataset.nd).remove());
