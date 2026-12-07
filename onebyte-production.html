@@ -5655,7 +5655,17 @@ function mpBase(d, site, meal){
   const wd = new Date(d+'T00:00:00').getDay();
   const prior = Object.keys(mplanData||{}).filter(k=>k<d && (((mplanData[k]||{})[site]||{})[meal]||{}).lines).sort().reverse();
   const pick = prior.find(k=>new Date(k+'T00:00:00').getDay()===wd) || prior[0];
-  return pick ? { lines:JSON.parse(JSON.stringify(mplanData[pick][site][meal].lines)), rec:null, from:pick } : { lines:{}, rec:null, from:null };
+  if (pick) return { lines:JSON.parse(JSON.stringify(mplanData[pick][site][meal].lines)), rec:null, from:pick };
+  const std = mpStd(meal); return { lines:std, rec:null, from:Object.keys(std).length ? 'standard' : null };
+}
+/* nothing published before → start from the standard daily menu (the shared WhatsApp cooking plan) */
+function mpStd(meal){
+  let m = null; try{ m = cpParse(CP_STD_TEXT).meals[meal]; }catch(e){} if (!m) return {};
+  const foods = Object.values(items).length ? Object.entries(items).filter(([,i])=>i.type==='food' && i.active!==false) : [], out = {}; let o = 0;
+  cpArr(m.cooks).forEach(c=>cpArr(c.items).forEach(it=>{ const n = String(it.n||'').trim(); if (!n) return; o++;
+    const mq = String(it.q||'').trim().match(/^(\d+(?:\.\d+)?)\s*(.*)$/), q = mq ? +mq[1] : 0, f = foods.find(([,i])=>String(i.name||'').trim().toLowerCase()===n.toLowerCase());
+    out['s'+o] = f ? { id:f[0], q, o } : { n, u: mq ? (mq[2]||'').trim() : String(it.q||'').trim(), q, o }; }));
+  return out;
 }
 const mpLines = (d,site,meal) => { const k = d+'|'+site+'|'+meal; return mpDraft[k] || mpBase(d,site,meal).lines; };
 const mpArr = lines => Object.entries(lines||{}).map(([k,l])=>Object.assign({k},l)).sort((a,b)=>(a.o||0)-(b.o||0));
@@ -5681,7 +5691,7 @@ function renderMplanTo(el, emb){
   const rows = [];
   visibleSites().forEach(([sid,st])=>{ if (emb && mpSite!=='all' && sid!==mpSite) return; (st.meals&&st.meals.length?st.meals:MEALS).slice().sort((a,b)=>MEALS.indexOf(a)-MEALS.indexOf(b)).forEach(m=>{ if (emb && mpMealSel!=='all' && m!==mpMealSel) return;
     const k = mpDate+'|'+sid+'|'+m, base = mpBase(mpDate,sid,m), lines = mpDraft[k]||base.lines, arr = mpArr(lines), rec = base.rec;
-    const status = mpDraft[k] ? '<span class="badge amber">unsaved changes</span>' : rec ? (rec.pub?`<span class="badge">published ${hm(rec.pub)}</span>`:(rec.auto?'<span class="badge amber">auto-loaded · not confirmed</span>':'<span class="badge amber">saved · not published</span>')) : base.from ? `<span class="badge amber">pre-loaded from ${dayShort(base.from)}</span>` : '<span class="badge amber">empty</span>';
+    const status = mpDraft[k] ? '<span class="badge amber">unsaved changes</span>' : rec ? (rec.pub?`<span class="badge">published ${hm(rec.pub)}</span>`:(rec.auto?'<span class="badge amber">auto-loaded · not confirmed</span>':'<span class="badge amber">saved · not published</span>')) : base.from ? `<span class="badge amber">${base.from==='standard'?'standard menu loaded':'pre-loaded from '+dayShort(base.from)} · not published</span>` : '<span class="badge amber">empty</span>';
     if (!edit && !arr.length) return;
     const have = new Set(arr.map(l=>l.id).filter(Boolean)), cu = mpCustom[k]||{};
     html += `<div class="card" data-mk="${k}"><div class="row"><b class="grow">${logoImg(st,22)}${MEAL_ICON[m]||'🍽️'} ${esc(st.name)} — ${esc(m)}</b>${status}</div>
