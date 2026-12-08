@@ -1289,7 +1289,7 @@ function secureLogin(uname, pw, mode){
     throw new Error('unavailable'); });
 }
 let me = null;
-let users = {}, sites = {}, items = {}, basins = {}, ledger = {}, notices = {}, sessions = {}, settings = {}, recipes = {};
+let sitesAll = {}, users = {}, sites = {}, items = {}, basins = {}, ledger = {}, notices = {}, sessions = {}, settings = {}, recipes = {};
 let aggs = {};
 let stockFilter = 'all', stockSearch = '', skippedRender = false, stockMode = 'all', userNav = false;
 const _ld = {};
@@ -1386,7 +1386,7 @@ function listenNow(){
       if (tabsFor().join(',')!==navKey){ const a=document.querySelector('.page.active'); buildNav(a && a.id.slice(2)); }
     }
   });
-  bind('sites',  v=>sites=v);
+  bind('sites',  v=>{ sitesAll = v||{}; sites = {}; Object.entries(sitesAll).forEach(([k,x])=>{ if (x && !x.off) sites[k] = x; }); });
   if (SECURE && me.role==='admin') db.ref(P+'cred').on('value', x=>{ creds = x.val()||{}; renderAll(); }, ()=>{});
   bind('aggs',   v=>aggs=v);
   bind('items',  v=>items=v);
@@ -2664,12 +2664,14 @@ function itemForm(id){
 }
 
 function mSites(){
-  const rows = Object.entries(sites);
+  const rows = Object.entries(me.role==='admin' ? sitesAll : sites);
   $('mBody').innerHTML = `<button class="btn save" id="addSite" style="margin:0 0 12px">+ Add company</button><div id="mf"></div>` +
     (rows.length ? rows.map(([id,s])=>`<div class="card">${logoImg(s,30)}<b>${esc(s.name)}</b><div class="sub">${aggOf(s)?esc(aggOf(s).name)+' · ':''}${esc(s.location||'')}${s.location?' · ':''}Meals: ${(s.meals||[]).map(esc).join(', ')||'—'}${s.company?' · '+esc(s.company):''}</div>
-      <div class="actions"><button data-e="${id}">Edit</button></div></div>`).join('') : '<div class="empty">No companies yet. Add them under an aggregator (Masters → Aggregators).</div>');
+      <div class="actions"><button data-e="${id}">Edit</button>${me.role==='admin'?(s.off?`<button data-rs="${id}">↩ Restore</button>`:`<button class="danger" data-rm="${id}">🗑 Remove</button>`):''}</div>${s.off?'<div class="sub" style="color:var(--bad)">Removed — hidden everywhere in the app</div>':''}</div>`).join('') : '<div class="empty">No companies yet. Add them under an aggregator (Masters → Aggregators).</div>');
   $('addSite').onclick = ()=>siteForm(null);
   $('mBody').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>siteForm(b.dataset.e));
+  $('mBody').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ const id = b.dataset.rm, nm = (sitesAll[id]||{}).name||id; if (!confirm('Remove '+nm+' from the app?\n\nIt disappears from Home, Meal plan, Production, Reports and every list. Past records are kept and you can restore it any time from Masters → Companies.')) return; db.ref(P+'sites/'+id).update({ off:true, offAt:Date.now(), offBy:me.name }).then(()=>{ toast(nm+' removed'); mSites(); }); });
+  $('mBody').querySelectorAll('[data-rs]').forEach(b=>b.onclick=()=>db.ref(P+'sites/'+b.dataset.rs).update({ off:null, offAt:null, offBy:null }).then(()=>{ toast('Restored'); mSites(); }));
 }
 function siteForm(id, presetAgg){
   const s = id ? sites[id] : { name:'', company:'', meals:['breakfast','lunch','dinner'] };
