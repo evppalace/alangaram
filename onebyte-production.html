@@ -5673,10 +5673,10 @@ const mpLines = (d,site,meal) => { const k = d+'|'+site+'|'+meal; return mpDraft
 const mpArr = lines => Object.entries(lines||{}).map(([k,l])=>Object.assign({k},l)).sort((a,b)=>(a.o||0)-(b.o||0));
 const mpName = l => l.id && items[l.id] ? items[l.id].name : (l.n||'?');
 const mpUnit = l => l.id && items[l.id] ? items[l.id].unit : (l.u||'');
-function mpText(){
+function mpText(emb){
   const wd = new Date(mpDate+'T00:00:00').toLocaleDateString(LOC(), {weekday:'long', day:'numeric', month:'short'});
   const L = ['*MEAL PLAN — '+wd+'*'];
-  visibleSites().forEach(([sid,st])=>{ (st.meals&&st.meals.length?st.meals:MEALS).forEach(m=>{ const a = mpArr(mpLines(mpDate,sid,m)).filter(l=>l.q>0); if (!a.length) return;
+  visibleSites().forEach(([sid,st])=>{ if (emb && mpSite && mpSite!=='all' && sid!==mpSite) return; (st.meals&&st.meals.length?st.meals:MEALS).slice().sort((a,b)=>MEALS.indexOf(a)-MEALS.indexOf(b)).forEach(m=>{ if (emb && mpMealSel!=='all' && mpMealSel!=='sep' && m!==mpMealSel) return; if (emb && m==='snacks' && (mpMealSel==='all'||mpMealSel==='sep') && !mpSnacks && !mpArr((mpRec(mpDate,sid,m)||{}).lines).length) return; const a = mpArr(mpLines(mpDate,sid,m)).filter(l=>l.q>0); if (!a.length) return;
     L.push('', '*'+st.name+' — '+m+'*'); a.forEach(l=>L.push('• '+mpName(l)+': *'+fmt(l.q)+' '+mpUnit(l)+'*')); }); });
   L.push('', '_OneByte Production — Kalyana Sapadu_'); return L.join('\n');
 }
@@ -5746,8 +5746,8 @@ function renderMplanTo(el, emb){
   el.querySelectorAll('[data-mppub]').forEach(b=>b.onclick=()=>Promise.all(b.dataset.mppub.split(',').map(k=>persist(k,true))).then(()=>toast('📣 Published — kitchen notified')));
   el.querySelectorAll('[data-mpreset]').forEach(b=>b.onclick=()=>{ if (!confirm('Discard this meal\'s changes and reload the last menu?')) return; Promise.all(b.dataset.mpreset.split(',').map(k=>{ const [d,sid,m] = k.split('|'); delete mpDraft[k]; return db.ref(P+'mplan/'+d+'/'+sid+'/'+m).remove(); })).then(()=>{ renderMplan(); toast('Reloaded from last menu'); }); });
   const all = el.querySelector('#mp_all'); if (all) all.onclick = ()=>{ if (!confirm('Publish every meal shown for this day?')) return; Promise.all(rows.map(k=>persist(k,true))).then(()=>toast('📣 Whole day published')); };
-  el.querySelector('#mp_wa').onclick = ()=>{ const url='https://wa.me/?text='+encodeURIComponent(mpText()); const x=window.open(url,'_blank'); if(!x) location.href=url; };
-  el.querySelector('#mp_copy').onclick = ()=>copyText(mpText());
+  el.querySelector('#mp_wa').onclick = ()=>{ const url='https://wa.me/?text='+encodeURIComponent(mpText(emb)); const x=window.open(url,'_blank'); if(!x) location.href=url; };
+  el.querySelector('#mp_copy').onclick = ()=>copyText(mpText(emb));
 }
 
 /* ============ COOKING PLAN (made by admin / production head, reaches all kitchen staff) ============ */
