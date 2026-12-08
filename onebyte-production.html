@@ -1587,7 +1587,7 @@ function renderHomeTop(){
       <div class="hmstep"><i>2</i> Which location?</div>
       <div class="hmsites">${vs.map(([sid,st])=>`<button class="hmsite ${mpSite===sid?'on':''}" data-hs="${sid}">${logoImg(st,34)||'<span style="font-size:26px">🏢</span>'}<span>${esc(st.name)}</span></button>`).join('')}${vs.length>1?`<button class="hmsite ${mpSite==='all'?'on':''}" data-hs="all"><span style="font-size:26px">🏢</span><span>All locations</span></button>`:''}</div>
       ${mpSite?`<div class="hmstep"><i>3</i> Which meals?</div><select id="hm_meal"><option value="all" ${mpMealSel==='all'?'selected':''}>🍽️ All meals — one list</option><option value="sep" ${mpMealSel==='sep'?'selected':''}>📑 All meals — shown separately</option>${meals.map(m=>`<option value="${m}" ${mpMealSel===m?'selected':''}>${MEAL_ICON[m]||''} ${m.charAt(0).toUpperCase()+m.slice(1)}</option>`).join('')}</select>
-      ${mpMealSel==='all'||mpMealSel==='sep'?`<label class="row" style="margin-top:8px;gap:8px;align-items:center"><input type="checkbox" id="hm_snk" ${mpSnacks?'checked':''} style="width:auto"><span>☕ Include snacks too?</span></label>`:''}
+      ${mpMealSel==='all'||mpMealSel==='sep'?`<div class="sub" style="margin-top:8px">Breakfast + lunch by default. Add if needed:</div><div class="row" style="gap:14px;margin-top:2px"><label class="row" style="gap:6px;align-items:center"><input type="checkbox" id="hm_din" ${mpDinner?'checked':''} style="width:auto"><span>🌙 Dinner</span></label><label class="row" style="gap:6px;align-items:center"><input type="checkbox" id="hm_snk" ${mpSnacks?'checked':''} style="width:auto"><span>☕ Snacks</span></label></div>`:''}
       <div class="sub" style="margin-top:6px">${edit?'The usual menu is already loaded below — change quantities, add or remove dishes, then Publish.':'The menu from the office is shown below.'}</div>`:'<div class="sub" style="margin-top:10px">👆 Pick a location to see its menu.</div>'}
     </div>`:''}`;
   const jobSet = new Set(jobs.map(a=>a[0])), qa = tabsFor().filter(x=>!['home','mplan'].includes(x) && NAV[x] && !jobSet.has(x));
@@ -1596,6 +1596,7 @@ function renderHomeTop(){
   top.querySelectorAll('[data-hd]').forEach(c=>c.onclick=()=>{ mpDate = c.dataset.hd; renderMplan(); });
   const hd = $('hm_date'); if (hd) hd.onchange = ()=>{ if (hd.value){ hd.blur(); mpDate = hd.value; renderMplan(); } };
   top.querySelectorAll('[data-hs]').forEach(c=>c.onclick=()=>{ mpSite = c.dataset.hs; mpMealSel = 'all'; renderMplan(); });
+  const hdn = $('hm_din'); if (hdn) hdn.onchange = ()=>{ mpDinner = hdn.checked; renderMplan(); };
   const hsn = $('hm_snk'); if (hsn) hsn.onchange = ()=>{ mpSnacks = hsn.checked; renderMplan(); };
   const hm = $('hm_meal'); if (hm) hm.onchange = ()=>{ mpMealSel = hm.value; hm.blur(); renderMplan(); };
   top.querySelectorAll('[data-hg]').forEach(b=>b.onclick=()=>{ userNav = true; const g = b.dataset.hg; if (g==='low'){ stockMode = 'low'; go('stock'); } else if (g==='creq') go(can('cstock') ? 'cstock' : 'creq'); else go('pay'); });
@@ -4068,6 +4069,7 @@ function renderProd(){
   if (el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){ skippedRender = true; return; }
   const date = mDate, list = visibleSites(), cards = [];
   list.forEach(([siteId,site])=>MEALS.filter(m=>(site.meals||[]).includes(m)).forEach(meal=>{
+    if ((meal==='dinner'||meal==='snacks') && !wfOptOn(sidOf(date,siteId,meal))) return;
     const sid = sidOf(date,siteId,meal), s = sessions[sid]||{}, w = wfState(sid,s), st = stageOf(sessions[sid]);
     const done = w.pd && w.pd.ts, started = w.cs && w.cs.ts;
     const status = st.n ? st.label : (started?'Cooking':(w.pl&&w.pl.ts?'Plan received':(w.iss.n?'Material issued':'Waiting')));
@@ -4095,7 +4097,9 @@ function renderProd(){
     ${canStep('plan') && planN ? (planAllSent(date) ? `<button class="btn" disabled style="width:100%;margin-bottom:10px;background:#e3f4ec;color:#0b7a4b;border:1.5px solid #8fd3b3;box-shadow:none;opacity:1">✅ Plan sent to kitchen (${planN} meal${planN>1?'s':''})</button>` : `<button class="btn save" data-wf="planall" data-date="${date}" style="margin-bottom:10px">${dayMeals(date).some(m=>{const w=wfState(m.sid);return w.pl&&w.pl.ts;})?'🔁 Plan changed — send updated plan':'📣 Send entire plan to kitchen'} (${planN} meal${planN>1?'s':''})</button>`) : ''}
     ${flowCardHtml(date,'Flow')}
     ${hello?`<div class="notice info" style="margin-bottom:10px">ℹ️ <div>${hello}</div></div>`:''}
-    ${cards.join('') || '<div class="empty">No counters/meals set up yet. Admin: Masters → Counters.</div>'}`;
+    ${cards.join('') || '<div class="empty">No counters/meals set up yet. Admin: Masters → Counters.</div>'}
+    ${canStep('plan') ? (()=>{ const off = dayMeals(date,true).filter(m=>m.off); return off.length ? `<div class="card"><b>➕ Add another meal</b><div class="sub">Breakfast and lunch are shown by default. Add dinner or snacks only when you are preparing them.</div><div class="chips" style="margin-top:8px">${off.map(m=>`<div class="chip" data-wfon="${m.sid}">${MEAL_ICON[m.meal]||''} ${esc(m.site.name)} — ${m.meal}</div>`).join('')}</div></div>` : ''; })() : ''}`;
+  el.querySelectorAll('[data-wfon]').forEach(c=>c.onclick=()=>{ const sid = c.dataset.wfon, [d,siteId,meal] = sid.split('_'); db.ref(P+'sessions/'+sid).update({ date:d, siteId, meal, on:true }).then(()=>{ toast('Added '+meal); renderAll(); }); });
   el.querySelectorAll('[data-prd]').forEach(c=>c.onclick=()=>{ mDate = c.dataset.prd; renderProd(); });
   const shift = n => { const d = new Date(mDate+'T00:00:00'); d.setDate(d.getDate()+n); mDate = keyOf(d); renderProd(); };
   $('prPrev').onclick = ()=>shift(-1); $('prNext').onclick = ()=>shift(1); $('prPick').onchange = ()=>{ if ($('prPick').value){ mDate = $('prPick').value; renderProd(); } };
@@ -4526,8 +4530,10 @@ function expiringMap(){
   return m;
 }
 
-function dayMeals(date){
-  const out = []; visibleSites().forEach(([siteId,site])=>MEALS.filter(m=>(site.meals||[]).includes(m)).forEach(meal=>out.push({ sid:sidOf(date,siteId,meal), siteId, site, meal })));
+/* breakfast + lunch always; dinner & snacks only once added for that day (or if they already have activity) */
+const wfOptOn = sid => { const s = sessions[sid]; return !!(s && (s.on || Object.keys(s.items||{}).length || s.times)); };
+function dayMeals(date, withOff){
+  const out = []; visibleSites().forEach(([siteId,site])=>MEALS.filter(m=>(site.meals||[]).includes(m)).forEach(meal=>{ const sid = sidOf(date,siteId,meal), opt = meal==='dinner'||meal==='snacks'; if (opt && !withOff && !wfOptOn(sid)) return; out.push({ sid, siteId, site, meal, opt, off: opt && !wfOptOn(sid) }); }));
   return out;
 }
 const tOk = (s,k) => !!(T(s,k) && T(s,k).ts);
@@ -5682,7 +5688,8 @@ function renderPay(){
 }
 
 /* ============ MEAL PLAN (menu per counter & meal — pre-loaded daily, editable, shared) ============ */
-let mpSnacks = false, mpAddMeal = {}, mpSite = '', mpMealSel = 'all', homeFull = false, hmInit = false;
+const mpOptOn = (sid,m) => (m!=='snacks'&&m!=='dinner') || (m==='snacks'?mpSnacks:mpDinner) || mpArr((mpRec(mpDate,sid,m)||{}).lines).length>0;
+let mpDinner = false, mpSnacks = false, mpAddMeal = {}, mpSite = '', mpMealSel = 'all', homeFull = false, hmInit = false;
 let mplanData = {}, mpDate = (new Date().getHours()>=16 ? tomorrowKey() : todayKey()), mpDraft = {}, mpCustom = {};
 const canMp = () => me && ['admin','opsmanager','prodmanager'].includes(me.role);
 const mpRec = (d,site,meal) => (((mplanData||{})[d]||{})[site]||{})[meal] || null;
@@ -5710,7 +5717,7 @@ const mpUnit = l => l.id && items[l.id] ? items[l.id].unit : (l.u||'');
 function mpText(emb){
   const wd = new Date(mpDate+'T00:00:00').toLocaleDateString(LOC(), {weekday:'long', day:'numeric', month:'short'});
   const L = ['*MEAL PLAN — '+wd+'*'];
-  visibleSites().forEach(([sid,st])=>{ if (emb && mpSite && mpSite!=='all' && sid!==mpSite) return; (st.meals&&st.meals.length?st.meals:MEALS).slice().sort((a,b)=>MEALS.indexOf(a)-MEALS.indexOf(b)).forEach(m=>{ if (emb && mpMealSel!=='all' && mpMealSel!=='sep' && m!==mpMealSel) return; if (emb && m==='snacks' && (mpMealSel==='all'||mpMealSel==='sep') && !mpSnacks && !mpArr((mpRec(mpDate,sid,m)||{}).lines).length) return; const a = mpArr(mpLines(mpDate,sid,m)).filter(l=>l.q>0); if (!a.length) return;
+  visibleSites().forEach(([sid,st])=>{ if (emb && mpSite && mpSite!=='all' && sid!==mpSite) return; (st.meals&&st.meals.length?st.meals:MEALS).slice().sort((a,b)=>MEALS.indexOf(a)-MEALS.indexOf(b)).forEach(m=>{ if (emb && mpMealSel!=='all' && mpMealSel!=='sep' && m!==mpMealSel) return; if (emb && (mpMealSel==='all'||mpMealSel==='sep') && !mpOptOn(sid,m)) return; const a = mpArr(mpLines(mpDate,sid,m)).filter(l=>l.q>0); if (!a.length) return;
     L.push('', '*'+st.name+' — '+m+'*'); a.forEach(l=>L.push('• '+mpName(l)+': *'+fmt(l.q)+' '+mpUnit(l)+'*')); }); });
   L.push('', '_OneByte Production — Kalyana Sapadu_'); return L.join('\n');
 }
@@ -5728,7 +5735,7 @@ function renderMplanTo(el, emb){
   const comb = emb && mpMealSel==='all';
   visibleSites().forEach(([sid,st])=>{ if (emb && mpSite!=='all' && sid!==mpSite) return;
     if (comb){
-      const ms = (st.meals&&st.meals.length?st.meals:MEALS).slice().sort((x,y)=>MEALS.indexOf(x)-MEALS.indexOf(y)).filter(m=>m!=='snacks'||mpSnacks||mpArr((mpRec(mpDate,sid,m)||{}).lines).length);
+      const ms = (st.meals&&st.meals.length?st.meals:MEALS).slice().sort((x,y)=>MEALS.indexOf(x)-MEALS.indexOf(y)).filter(m=>mpOptOn(sid,m));
       const ks = ms.map(m=>mpDate+'|'+sid+'|'+m), all = [];
       ms.forEach((m,i)=>{ const k = ks[i]; mpArr(mpDraft[k]||mpBase(mpDate,sid,m).lines).forEach(l=>all.push({l,k,m})); });
       if (!edit && !all.length) return;
@@ -5743,7 +5750,7 @@ function renderMplanTo(el, emb){
         <div class="two" style="margin-top:6px"><button class="btn sec" data-mpreset="${kj}" style="font-size:12px">↺ Reload last menu</button><span></span></div>`:''}</div>`;
       ks.forEach(k=>rows.push(k)); return;
     }
-    (st.meals&&st.meals.length?st.meals:MEALS).slice().sort((a,b)=>MEALS.indexOf(a)-MEALS.indexOf(b)).forEach(m=>{ if (emb && mpMealSel!=='all' && mpMealSel!=='sep' && m!==mpMealSel) return; if (emb && (mpMealSel==='sep') && m==='snacks' && !mpSnacks && !mpArr((mpRec(mpDate,sid,m)||{}).lines).length) return;
+    (st.meals&&st.meals.length?st.meals:MEALS).slice().sort((a,b)=>MEALS.indexOf(a)-MEALS.indexOf(b)).forEach(m=>{ if (emb && mpMealSel!=='all' && mpMealSel!=='sep' && m!==mpMealSel) return; if (emb && mpMealSel==='sep' && !mpOptOn(sid,m)) return;
     const k = mpDate+'|'+sid+'|'+m, base = mpBase(mpDate,sid,m), lines = mpDraft[k]||base.lines, arr = mpArr(lines), rec = base.rec;
     const status = mpDraft[k] ? '<span class="badge amber">unsaved changes</span>' : rec ? (rec.pub?`<span class="badge">published ${hm(rec.pub)}</span>`:(rec.auto?'<span class="badge amber">auto-loaded · not confirmed</span>':'<span class="badge amber">saved · not published</span>')) : base.from ? `<span class="badge amber">${base.from==='standard'?'standard menu loaded':'pre-loaded from '+dayShort(base.from)} · not published</span>` : '<span class="badge amber">empty</span>';
     if (!edit && !arr.length) return;
