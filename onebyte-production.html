@@ -5692,30 +5692,33 @@ function renderPay(){
 
 /* ============ ACCOUNTS (daily expenses + income; paid payment tickets flow in automatically) — Admin + Purchase Manager ============ */
 let acctData = {}, acMonth = '', acFilter = 'all', acCat = '', acMode = 'cash', acType = 'e';
-const AC_EXP = [['provisions','🛒','Provisions'],['veg','🥬','Vegetables'],['milk','🥛','Milk / curd'],['meat','🍗','Chicken / eggs'],['local','🏪','Local purchase'],['diesel','⛽','Diesel / fuel'],['transport','🛵','Rapido / auto / toll'],['gas','🔥','Gas cylinder'],['salary','💰','Salary / advance'],['rent','⚡','Rent / EB / water'],['repair','🔧','Repair / spares'],['packing','📦','Packing'],['misc','📌','Misc']];
-const AC_INC = [['aggregator','🤝','Aggregator payout'],['sales','🧾','Counter sales'],['otherinc','💵','Other income']];
+const AC_EXP = [['gas','🔥','Gas cylinders','w'],['provisions','🛒','Provisions','w'],['groceries','🧺','Groceries','w'],['meat','🍗','Chicken shop','w'],['batter','🥣','Batter vendor','w'],['leaf','🍃','Leaf vendor','w'],['wages','👷','Weekly wages','w'],['krent','🏠','Kitchen rent','m'],['kelec','⚡','Kitchen electricity','m'],['celec','💡','Counters electricity','m'],['water','💧','Water charges','m'],['vrent','🚐','Vehicle rent','m'],['milk','🥛','Milk / curd','d'],['veg','🥬','Vegetables','d'],['local','🏪','Local purchase','d'],['diesel','⛽','Diesel / fuel','d'],['transport','🛵','Rapido / auto / toll','d'],['repair','🔧','Repair / spares','d'],['salary','💰','Staff advance / salary','d'],['packing','📦','Packing','d'],['misc','📌','Miscellaneous','d']];
+const AC_GRP = { w:'Weekly', m:'Monthly', d:'Daily / other' }, AC_MONTHLY = ['krent','kelec','celec','water','vrent'];
+const AC_INC = [['tuko','🤝','Tuko weekly credit'],['otherinc','💵','Other income']];
 const AC_FROM_PAY = { diesel:'diesel', toll:'transport', repair:'repair', veg:'veg', grocery:'provisions', gas:'gas', meat:'meat', vendor:'local', advance:'salary', salary:'salary', other:'misc' };
 const acCat_ = (t,k) => { const L = t==='i'?AC_INC:AC_EXP; return L.find(c=>c[0]===k) || L[L.length-1]; };
 const acSite = id => id && id!=='all' && sitesAll[id] ? sitesAll[id].name : 'All / common';
 function acRows(month){
   const out = [];
-  Object.entries(acctData||{}).forEach(([id,r])=>{ if (r && r.date && r.date.slice(0,7)===month) out.push({ id, t:r.t||'e', date:r.date, cat:r.cat, amt:+r.amt||0, who:r.who||'', note:r.note||'', mode:r.mode||'', siteId:r.siteId||'all', by:r.by||'', src:'manual', bill:!!r.bill, ts:r.ts||0 }); });
+  Object.entries(acctData||{}).forEach(([id,r])=>{ if (r && r.date && r.date.slice(0,7)===month) out.push({ id, t:r.t||'e', date:r.date, cat:r.cat, amt:+r.amt||0, who:r.who||'', note:r.note||'', mode:r.mode||'', siteId:r.siteId||'all', by:r.by||'', src:'manual', bill:!!r.bill, ts:r.ts||0, wkFrom:r.wkFrom||'', wkTo:r.wkTo||'' }); });
   Object.entries(payData||{}).forEach(([id,r])=>{ if (!r || r.status!=='paid') return; const ts = (r.paid&&r.paid.ts)||r.ts, date = keyOf(new Date(ts)); if (date.slice(0,7)!==month) return;
     out.push({ id:'pay:'+id, t:'e', date, cat:AC_FROM_PAY[r.cat]||'misc', amt:(r.paid&&r.paid.amt!=null)?+r.paid.amt:(+r.amt||0), who:r.vendor||r.payee||'', note:r.note||'', mode:(r.paid&&r.paid.mode)||'upi', siteId:r.siteId||'all', by:(r.paid&&r.paid.by)||r.by||'', src:'ticket', bill:!!(r.hasBill||r.billAdded), ts }); });
   return out.sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
 }
 function acSum(rows){ const o = { i:0, e:0, cat:{}, site:{} }; rows.forEach(r=>{ if (r.t==='i') o.i += r.amt; else { o.e += r.amt; o.cat[r.cat] = (o.cat[r.cat]||0)+r.amt; o.site[r.siteId] = (o.site[r.siteId]||0)+r.amt; } }); return o; }
 function acCsv(rows){ const q = v => '"'+String(v==null?'':v).replace(/"/g,'""')+'"'; return ['Date,Type,Category,Paid to / from,Note,Mode,Counter,Amount,Entered by,Source,Bill'].concat(rows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(r=>[r.date, r.t==='i'?'Income':'Expense', acCat_(r.t,r.cat)[2], r.who, r.note, r.mode, acSite(r.siteId), r.amt, r.by, r.src==='ticket'?'Payment ticket':'Entered', r.bill?'yes':'no'].map(q).join(','))).join('\n'); }
-function acForm(t){
-  acType = t; acCat = ''; acMode = 'cash'; let bill = '';
+function acForm(t, pre){
+  acType = t; acCat = pre || (t==='i' ? 'tuko' : ''); acMode = t==='i' ? 'bank' : 'cash'; let bill = '';
+  const mon = (()=>{ const d = new Date(); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d; })(), fri = new Date(mon); fri.setDate(mon.getDate()+4);
   const cats = t==='i' ? AC_INC : AC_EXP, vs = Object.entries(sites);
   openSheet(`<h3 style="margin:0 0 8px">${t==='i'?'➕ Add income':'➖ Add expense'}</h3>
     <input id="ac_amt" type="number" inputmode="decimal" min="0" step="any" placeholder="Amount ₹">
-    <div class="chips" id="ac_cats" style="margin-top:8px">${cats.map(c=>`<div class="chip" data-acc="${c[0]}">${c[1]} ${c[2]}</div>`).join('')}</div>
-    <input id="ac_who" placeholder="${t==='i'?'Received from (e.g. Tuko, counter)':'Paid to (shop / vendor / person)'}" style="margin-top:6px">
-    <div class="chips" id="ac_modes" style="margin-top:8px">${[['cash','💵 Cash'],['upi','📲 UPI'],['bank','🏦 Bank']].map(m=>`<div class="chip ${m[0]==='cash'?'active':''}" data-acm="${m[0]}">${m[1]}</div>`).join('')}</div>
+    <div id="ac_cats">${t==='i' ? `<div class="chips" style="margin-top:8px">${cats.map(c=>`<div class="chip ${c[0]===acCat?'active':''}" data-acc="${c[0]}">${c[1]} ${c[2]}</div>`).join('')}</div>` : Object.entries(AC_GRP).map(([g,gl])=>`<div class="sub" style="margin-top:8px;font-weight:700">${gl}</div><div class="chips" style="margin-top:2px">${cats.filter(c=>c[3]===g).map(c=>`<div class="chip ${c[0]===acCat?'active':''}" data-acc="${c[0]}">${c[1]} ${c[2]}</div>`).join('')}</div>`).join('')}</div>
+    ${t==='i'?`<div class="sub" style="margin-top:8px">Sales week this credit is for (Mon–Fri, Sat/Sun off)</div><div class="two"><input id="ac_wf" type="date" value="${keyOf(mon)}"><input id="ac_wt" type="date" value="${keyOf(fri)}"></div>`:''}
+    <input id="ac_who" value="${t==='i'?'Tuko':''}" placeholder="${t==='i'?'Received from':'Paid to (shop / vendor / person)'}" style="margin-top:6px">
+    <div class="chips" id="ac_modes" style="margin-top:8px">${[['cash','💵 Cash'],['upi','📲 UPI'],['bank','🏦 Bank']].map(m=>`<div class="chip ${m[0]===acMode?'active':''}" data-acm="${m[0]}">${m[1]}</div>`).join('')}</div>
     <select id="ac_site" style="margin-top:8px"><option value="all">All / common (not for one counter)</option>${vs.map(([k,x])=>`<option value="${k}">${esc(x.name)}</option>`).join('')}</select>
-    <input id="ac_date" type="date" value="${todayKey()}" max="${todayKey()}" style="margin-top:6px">
+    <div class="sub" style="margin-top:8px">${t==='i'?'Date received in the bank':'Date paid'}</div><input id="ac_date" type="date" value="${todayKey()}" max="${todayKey()}">
     <input id="ac_note" placeholder="Note (optional)" style="margin-top:6px">
     ${t==='e'?`<div class="sub" style="margin-top:8px">Bill photo (optional)</div><input id="ac_bf" type="file" accept="image/*"><div id="ac_bp" style="margin-top:4px"></div>`:''}
     <button class="btn save" id="ac_save" style="margin-top:10px">Save</button><button class="btn" id="ac_x" style="margin-top:6px">Cancel</button>`);
@@ -5728,7 +5731,7 @@ function acForm(t){
     const date = $('ac_date').value || todayKey(), who = $('ac_who').value.trim(); if (t==='e' && !who) return toast('Enter who it was paid to');
     const dup = Object.values(acctData||{}).find(x=>x && x.t===t && x.amt===amt && x.cat===acCat && (x.who||'').toLowerCase()===who.toLowerCase() && x.date===date && Date.now()-(x.ts||0)<10*60000);
     if (dup && !confirm('The same entry was saved a few minutes ago. Save again?')) return;
-    const ref = db.ref(P+'acct').push(), rec = { t, date, cat:acCat, amt, who, note:$('ac_note').value.trim()||null, mode:acMode, siteId:$('ac_site').value||'all', by:me.name, byId:me.id, ts:Date.now(), bill:!!bill };
+    const ref = db.ref(P+'acct').push(), rec = { t, date, cat:acCat, amt, who, wkFrom:t==='i'?($('ac_wf').value||null):null, wkTo:t==='i'?($('ac_wt').value||null):null, note:$('ac_note').value.trim()||null, mode:acMode, siteId:$('ac_site').value||'all', by:me.name, byId:me.id, ts:Date.now(), bill:!!bill };
     $('ac_save').disabled = true;
     ref.set(rec).then(()=>bill ? db.ref(P+'acctimg/'+ref.key).set(bill) : null).then(()=>{ closeSheet(); toast('Saved'); }).catch(()=>{ $('ac_save').disabled = false; toast('Could not save — check your connection'); });
   };
@@ -5737,7 +5740,7 @@ function acDetail(r){
   const c = acCat_(r.t,r.cat), pr = r.src==='ticket' ? r.id.slice(4) : '';
   openSheet(`<h3 style="margin:0 0 6px">${c[1]} ${esc(c[2])} · ${rupee(r.amt)}</h3>
     <div class="sub">${esc(r.date)} · ${r.t==='i'?'Income':'Expense'} · ${esc(r.mode||'—')}</div>
-    <div class="sub">${r.t==='i'?'From':'Paid to'}: <b>${esc(r.who||'—')}</b></div><div class="sub">Counter: ${esc(acSite(r.siteId))}</div>${r.note?`<div class="sub">📝 ${esc(r.note)}</div>`:''}
+    <div class="sub">${r.t==='i'?'From':'Paid to'}: <b>${esc(r.who||'—')}</b></div>${r.wkFrom?`<div class="sub">Sales week: ${esc(r.wkFrom)} → ${esc(r.wkTo||'')}</div>`:''}<div class="sub">Counter: ${esc(acSite(r.siteId))}</div>${r.note?`<div class="sub">📝 ${esc(r.note)}</div>`:''}
     <div class="sub">Entered by ${esc(r.by||'—')}${r.src==='ticket'?' · automatically from a paid payment ticket':''}</div><div id="ac_img" style="margin-top:8px"></div>
     ${r.src==='ticket'?`<button class="btn sec" id="ac_pt" style="margin-top:8px">Open the payment ticket</button>`:(me.role==='admin'?`<button class="btn danger" id="ac_del" style="margin-top:8px">🗑 Delete this entry</button>`:'')}<button class="btn" id="ac_cl" style="margin-top:6px">Close</button>`);
   $('ac_cl').onclick = closeSheet;
@@ -5762,9 +5765,13 @@ function renderAcct(){
       ${acMonth===todayKey().slice(0,7)?`<div class="sub" style="margin-top:6px">Today: spent ${rupee(today.e)}${today.i?' · received '+rupee(today.i):''}</div>`:''}</div>
     ${Object.keys(sm.cat).length?`<div class="card"><b>Where the money went</b>${Object.entries(sm.cat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div style="margin-top:8px"><div class="row"><span class="grow">${acCat_('e',k)[1]} ${esc(acCat_('e',k)[2])}</span><b>${rupee(v)}</b></div><div style="height:6px;border-radius:4px;background:var(--line);margin-top:3px"><div style="height:6px;border-radius:4px;background:var(--brand,#0b6b45);width:${Math.round(v/mx*100)}%"></div></div></div>`).join('')}
       ${Object.keys(sm.site).length>1?`<div style="margin-top:12px"><b>By counter</b>${Object.entries(sm.site).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="row" style="margin-top:4px"><span class="grow">${esc(acSite(k))}</span><b>${rupee(v)}</b></div>`).join('')}</div>`:''}</div>`:''}
+    ${(()=>{ const wk = {}; all.forEach(r=>{ const d = new Date(r.date+'T00:00:00'); d.setDate(d.getDate()-((d.getDay()+6)%7)); const k = keyOf(d); const o = wk[k] = wk[k]||{ i:0, e:0 }; if (r.t==='i') o.i += r.amt; else o.e += r.amt; });
+      const ks = Object.keys(wk).sort().reverse(); return ks.length ? `<div class="card"><b>Week by week</b><div class="sub">Week starts Monday · credit from Tuko vs what was spent</div>${ks.map(k=>{ const o = wk[k], e = new Date(k+'T00:00:00'); e.setDate(e.getDate()+6); return `<div class="row" style="margin-top:6px"><span class="grow">${esc(k.slice(5))} → ${esc(keyOf(e).slice(5))}</span><span style="color:var(--green)">+${rupee(o.i)}</span><span style="color:#b3261e;margin-left:10px">−${rupee(o.e)}</span></div>`; }).join('')}</div>` : ''; })()}
+    <div class="card"><b>Monthly bills</b><div class="sub">Tap one that is still pending to add it</div>${AC_MONTHLY.map(k=>{ const c = acCat_('e',k), paid = all.filter(r=>r.t==='e'&&r.cat===k).reduce((a,r)=>a+r.amt,0); return `<div class="row ${paid?'':'tap'}" ${paid?'':`data-acm2="${k}"`} style="margin-top:6px"><span class="grow">${c[1]} ${esc(c[2])}</span>${paid?`<b style="color:var(--green)">✓ ${rupee(paid)}</b>`:'<b style="color:#8a5a00">○ pending ›</b>'}</div>`; }).join('')}</div>
     <div class="two" style="margin-top:6px"><button class="btn" id="ac_csv">⬇ Download CSV</button><button class="btn" id="ac_wa">📲 WhatsApp summary</button></div>
     <div class="chips" style="margin-top:10px">${[['all','All'],['e','Expenses'],['i','Income']].map(f=>`<div class="chip ${acFilter===f[0]?'active':''}" data-acf="${f[0]}">${f[1]}</div>`).join('')}</div>
-    ${Object.keys(byDay).sort().reverse().map(d=>{ const ds = acSum(byDay[d]); return `<div class="sub" style="margin-top:10px;font-weight:700">${new Date(d+'T00:00:00').toLocaleDateString(LOC(),{weekday:'short',day:'numeric',month:'short'})} · ${ds.e?'spent '+rupee(ds.e):''}${ds.e&&ds.i?' · ':''}${ds.i?'received '+rupee(ds.i):''}</div>`+byDay[d].map(r=>{ const c = acCat_(r.t,r.cat); return `<div class="card tap" data-acr="${esc(r.id)}" style="margin-top:6px"><div class="row"><b class="grow">${c[1]} ${esc(c[2])}${r.who?' · '+esc(r.who):''}</b><b style="color:${r.t==='i'?'var(--green)':'#b3261e'}">${r.t==='i'?'+':'−'}${rupee(r.amt)}</b></div><div class="sub">${esc(r.mode||'')}${r.siteId&&r.siteId!=='all'?' · '+esc(acSite(r.siteId)):''}${r.note?' · '+esc(r.note):''}${r.src==='ticket'?' · 🔗 from payment ticket':''}${r.t==='e'&&!r.bill?' · no bill':''}</div></div>`; }).join(''); }).join('') || '<div class="empty">No entries this month yet. Tap “Add expense” for provisions, milk, diesel, Rapido and the rest.</div>'}`;
+    ${Object.keys(byDay).sort().reverse().map(d=>{ const ds = acSum(byDay[d]); return `<div class="sub" style="margin-top:10px;font-weight:700">${new Date(d+'T00:00:00').toLocaleDateString(LOC(),{weekday:'short',day:'numeric',month:'short'})} · ${ds.e?'spent '+rupee(ds.e):''}${ds.e&&ds.i?' · ':''}${ds.i?'received '+rupee(ds.i):''}</div>`+byDay[d].map(r=>{ const c = acCat_(r.t,r.cat); return `<div class="card tap" data-acr="${esc(r.id)}" style="margin-top:6px"><div class="row"><b class="grow">${c[1]} ${esc(c[2])}${r.who?' · '+esc(r.who):''}</b><b style="color:${r.t==='i'?'var(--green)':'#b3261e'}">${r.t==='i'?'+':'−'}${rupee(r.amt)}</b></div><div class="sub">${esc(r.mode||'')}${r.siteId&&r.siteId!=='all'?' · '+esc(acSite(r.siteId)):''}${r.note?' · '+esc(r.note):''}${r.wkFrom?' · week '+esc(r.wkFrom.slice(5))+' → '+esc((r.wkTo||'').slice(5)):''}${r.src==='ticket'?' · 🔗 from payment ticket':''}${r.t==='e'&&!r.bill?' · no bill':''}</div></div>`; }).join(''); }).join('') || '<div class="empty">No entries this month yet. Tap “Add expense” for provisions, milk, diesel, Rapido and the rest.</div>'}`;
+  el.querySelectorAll('[data-acm2]').forEach(c=>c.onclick = ()=>acForm('e', c.dataset.acm2));
   $('ac_ne').onclick = ()=>acForm('e'); $('ac_ni').onclick = ()=>acForm('i');
   $('ac_pm').onclick = ()=>shiftM(-1); $('ac_nm').onclick = ()=>shiftM(1);
   const mon = $('ac_mon'); mon.onchange = ()=>{ if (mon.value){ acMonth = mon.value; mon.blur(); renderAcct(); } };
