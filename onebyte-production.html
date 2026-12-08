@@ -4002,13 +4002,27 @@ function wfLine(sid, s){
   const w = wfState(sid, s); const c = (ok,l)=>`<span style="color:${ok?'var(--green)':'var(--muted)'}">${ok?'✓':'○'} ${l}</span>`;
   return `<div class="sub" style="margin-top:3px">${c(w.iss.n>0,'Issued')} · ${c(w.pl&&w.pl.ts,'Plan sent')} · ${c(w.cs&&w.cs.ts,'Cooking started')}</div>`;
 }
+const wfAuto = new Set();
+/* copy the day's meal-plan menu (published, last same-weekday, or the standard menu) into this production session */
+function wfLoadMenu(sid, silent){
+  const [d,siteId,meal] = sid.split('_'), lines = mpArr(mpLines(d,siteId,meal)); if (!lines.length){ if (!silent) alert('No menu found in the Meal plan for this meal.'); return Promise.resolve(); }
+  const foods = Object.entries(items).filter(([,i])=>i.type==='food'), newItems = {}, ups = { date:d, siteId, meal };
+  lines.forEach(l=>{ let id = l.id && items[l.id] ? l.id : null;
+    if (!id){ const n = String(l.n||'').trim(); if (!n) return; const f = foods.find(([,i])=>String(i.name||'').trim().toLowerCase()===n.toLowerCase());
+      if (f) id = f[0]; else { id = 'dish-'+slug(n); if (!items[id]) newItems[id] = { name:n, type:'food', unit:(l.u||'nos').trim()||'nos', category:'', diet:/chicken|egg|mutton|fish|prawn|biriyani|biryani|65/i.test(n)?'nonveg':'veg', meals:[meal], minStock:0, active:true }; } }
+    ups['items/'+id+'/planned'] = l.q>0 ? l.q : null; ups['items/'+id+'/prepared'] = 0; });
+  const go_ = () => db.ref(P+'sessions/'+sid).update(ups).then(()=>{ if (!silent) toast('Menu loaded from Meal plan'); renderAll(); });
+  return Object.keys(newItems).length ? db.ref(P+'items').update(newItems).then(go_) : go_();
+}
 function wfDishEdit(sid, w, edit){
+  if (edit && !Object.keys(w.s.items||{}).length && !wfAuto.has(sid)){ wfAuto.add(sid); setTimeout(()=>wfLoadMenu(sid,true),0); }
   const foods = Object.entries(items).filter(([,i])=>i.type==='food' && i.active!==false).sort((a,b)=>a[1].name.localeCompare(b[1].name));
   const av = foods.filter(([id])=>!(w.s.items||{})[id]);
   return `${Object.entries(w.s.items||{}).map(([id,it])=>{ const d = items[id]||{name:'(deleted)',unit:''};
     return `<div class="row" style="margin-bottom:6px"><div class="grow"><b>${esc(d.name)}</b><div class="sub">${it.prepared>0?'Made '+fmt(it.prepared)+' '+esc(d.unit):''}</div></div>
       ${edit?`<input class="wfpl" data-sid="${sid}" data-id="${id}" type="number" inputmode="decimal" step="any" value="${it.planned||''}" placeholder="plan" style="width:84px"><span class="sub" style="margin:0">${esc(d.unit)}</span><button class="btn danger" data-wfrm="${sid}|${id}" style="padding:6px 9px">✕</button>`:`<div class="qty">${it.planned?fmt(it.planned):'—'} <small>${esc(d.unit)} planned</small></div>`}</div>`; }).join('') || '<div class="sub">No dishes planned yet.</div>'}
     ${edit?`<div class="row" style="margin-top:6px"><select class="grow wfadd" data-sid="${sid}"><option value="">+ Add dish…</option>${av.map(([id,i])=>`<option value="${id}">${i.diet==='nonveg'?'🔴 ':i.diet==='veg'?'🟢 ':''}${esc(i.name)} (${esc(i.unit)})</option>`).join('')}</select><input class="wfaddq" data-sid="${sid}" type="number" inputmode="decimal" step="any" placeholder="plan qty" style="width:92px"></div>
+      <button class="btn sec" data-wf="loadmp" data-sid="${sid}" style="margin-top:6px">📋 Load menu from Meal plan</button>
       <button class="btn sec save" data-wf="suggest" data-sid="${sid}" style="margin-top:6px">✨ Fill suggested quantities</button>`:''}`;
 }
 const planAllSent = date => { const l = dayMeals(date).map(m=>wfState(m.sid)).filter(w=>w.planned.length); return l.length>0 && l.every(w=>w.pl&&w.pl.ts&&(w.pl.sig===undefined||w.pl.sig===planSig(w.s))); };
@@ -4104,6 +4118,7 @@ document.addEventListener('click', e=>{
   if (b.dataset.wf==='planall') return;
   const sid = b.dataset.sid, act = b.dataset.wf, w = wfState(sid);
   if (act==='open'){ openSid = sid; go('meals'); return; }
+  if (act==='loadmp'){ wfLoadMenu(sid,false); return; }
   if (act==='suggest'){
     const keep = { d:planSt.date, s:planSt.site, m:planSt.meal }; planSt.date = w.date; planSt.site = w.siteId; planSt.meal = w.meal;
     let r; try{ r = planModel().rows[0]; }catch(err){} planSt.date = keep.d; planSt.site = keep.s; planSt.meal = keep.m;
