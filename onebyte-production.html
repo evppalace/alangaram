@@ -4688,7 +4688,7 @@ function mAggs(){
   const orphan = Object.entries(sites).filter(([,x])=>!x.aggId || !aggs[x.aggId]);
   $('mBody').innerHTML = `<div class="sub" style="margin-bottom:10px">An <b>aggregator</b> (e.g. HungerBox, Platos) has its own login and sees only its own <b>companies</b> (e.g. Teleperformance, HDFC). Add as many aggregators and companies as you need.</div>
     <button class="btn save" id="addAgg" style="margin:0 0 8px">+ Add aggregator</button>
-    ${!has(/hunger/i) || !has(/plato/i) ? `<button class="btn" id="seedAgg" style="margin:0 0 12px;background:var(--ok-soft);color:var(--brand)">⚡ Set up HungerBox → Teleperformance &amp; Platos → HDFC</button>` : ''}
+    ${false ? `<button class="btn" id="seedAgg" style="margin:0 0 12px;background:var(--ok-soft);color:var(--brand)">⚡ Set up HungerBox → Teleperformance &amp; Platos → HDFC</button>` : ''}
     <div id="mf"></div>
     ${rows.map(([id,a])=>{ const cs = Object.entries(sites).filter(([,x])=>x.aggId===id), us = Object.entries(users).filter(([,u])=>u.role==='aggregator' && u.aggId===id);
       return `<div class="card"><div class="row" style="gap:10px">${logoImg(a,42)}<div class="grow"><b style="font-size:17px">${esc(a.name)}</b><div class="sub">${cs.length} compan${cs.length===1?'y':'ies'} · ${us.length} login${us.length===1?'':'s'}</div></div></div>
@@ -4704,8 +4704,8 @@ function mAggs(){
   B.querySelectorAll('[data-ce]').forEach(b=>b.onclick=()=>{ siteForm(b.dataset.ce); try{ $('mf').scrollIntoView(); }catch(e){} });
   B.querySelectorAll('[data-addlg]').forEach(b=>b.onclick=()=>aggLoginForm(b.dataset.addlg));
   B.querySelectorAll('[data-ad]').forEach(b=>b.onclick=()=>{ const id = b.dataset.ad, n = Object.values(sites).filter(x=>x.aggId===id).length;
-    if (n){ alert('Move or delete its '+n+' compan'+(n===1?'y':'ies')+' first (Edit company → change aggregator).'); return; }
-    if (confirm('Delete aggregator '+aggs[id].name+'? Its logins will stop working.')){ db.ref(P+'aggs/'+id).remove(); Object.entries(users).filter(([,u])=>u.role==='aggregator'&&u.aggId===id).forEach(([uid])=>{ db.ref(P+'users/'+uid).remove(); db.ref(P+'cred/'+uid).remove(); }); } });
+    const cos = Object.entries(sites).filter(([,x])=>x.aggId===id);
+    if (confirm('Delete aggregator '+aggs[id].name+'?'+(n?'\n\nIts '+n+' compan'+(n===1?'y':'ies')+' ('+cos.map(([,x])=>x.name).join(', ')+') will also be removed from the app (past records are kept; you can restore them in Masters → Companies).':'')+'\n\nIts logins will stop working.')){ cos.forEach(([sid])=>db.ref(P+'sites/'+sid).update({ off:true, offAt:Date.now(), offBy:me.name })); db.ref(P+'aggs/'+id).remove(); Object.entries(users).filter(([,u])=>u.role==='aggregator'&&u.aggId===id).forEach(([uid])=>{ db.ref(P+'users/'+uid).remove(); db.ref(P+'cred/'+uid).remove(); }); } });
 }
 function aggForm(id){
   const a = id ? aggs[id] : { name:'' }; delete lgPend.ag_logo;
