@@ -72,6 +72,35 @@ jobs:
           PY
           npx cap sync android
           if [ -f google-services.json ]; then cp google-services.json android/app/google-services.json; fi
+      - name: Long-press "Update app" shortcut
+        working-directory: production-android
+        run: |
+          python3 - <<'PY'
+          import re, os
+          res='android/app/src/main/res'
+          os.makedirs(res+'/xml', exist_ok=True)
+          open(res+'/xml/shortcuts.xml','w').write("""<?xml version="1.0" encoding="utf-8"?>
+          <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+            <shortcut android:shortcutId="update_app" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_update_short" android:shortcutLongLabel="@string/sc_update_long">
+              <intent android:action="android.intent.action.VIEW" android:data="https://github.com/evppalace/alangaram/releases/download/production-apk-latest/OneByte-Production.apk"/>
+            </shortcut>
+            <shortcut android:shortcutId="install_page" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_help_short" android:shortcutLongLabel="@string/sc_help_long">
+              <intent android:action="android.intent.action.VIEW" android:data="https://evppalace.github.io/alangaram/onebyte-install.html"/>
+            </shortcut>
+          </shortcuts>""".replace('\n          ','\n'))
+          sp=res+'/values/strings.xml'
+          t=open(sp).read()
+          if 'sc_update_short' not in t:
+              t=t.replace('</resources>','<string name="sc_update_short">Update app</string><string name="sc_update_long">Update OneByte to the latest version</string><string name="sc_help_short">Install page</string><string name="sc_help_long">Open the install page</string></resources>')
+              open(sp,'w').write(t)
+          mp='android/app/src/main/AndroidManifest.xml'
+          m=open(mp).read()
+          if 'android.app.shortcuts' not in m:
+              i=m.index('android.intent.category.LAUNCHER'); j=m.index('</activity>', i)
+              m=m[:j]+'<meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>'+m[j:]
+              open(mp,'w').write(m)
+          PY
+          grep -n "shortcuts" android/app/src/main/AndroidManifest.xml
       - name: Fixed signing key + version number
         working-directory: production-android
         run: |
