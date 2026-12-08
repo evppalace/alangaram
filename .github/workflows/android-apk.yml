@@ -30,6 +30,8 @@ jobs:
           fi
           mkdir -p www
           cp ../onebyte-production.html www/index.html && cp -r ../facemodels www/facemodels
+          sed -i "s/const APP_BUILD = 0;/const APP_BUILD = ${{ github.run_number }};/" www/index.html
+          grep -c "const APP_BUILD = ${{ github.run_number }};" www/index.html
           npx cap add android
       - name: Permissions, icon, background tracking
         working-directory: production-android
@@ -131,3 +133,9 @@ jobs:
           name: OneByte Production APK (latest)
           body: Latest Android build of OneByte Production. Download OneByte-Production.apk and install.
           files: OneByte-Production.apk
+      - name: Publish version file (apps check this on open)
+        run: |
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git fetch origin main && git checkout -B main origin/main
+          echo '{"build":${{ github.run_number }}}' > onebyte-version.json
+          git add onebyte-version.json && git commit -m "OneByte build ${{ github.run_number }} [skip ci]" && git push origin main

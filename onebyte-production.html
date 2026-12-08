@@ -1265,6 +1265,23 @@ const UNITS = ['kg','g','L','ml','nos','pack','box','bunch','pkt'];
 /* ============ HELPERS ============ */
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ===== mandatory update prompt (Android app only; the build number is stamped in when the APK is built) ===== */
+const APP_BUILD = 0;
+const APP_APK_URL = 'https://github.com/evppalace/alangaram/releases/download/production-apk-latest/OneByte-Production.apk';
+let updShown = false, updLast = 0;
+function checkUpdate(){
+  if (!APP_BUILD || updShown || Date.now()-updLast < 60000) return; updLast = Date.now();
+  fetch('https://evppalace.github.io/alangaram/onebyte-version.json?t='+Date.now(), { cache:'no-store' }).then(r=>r.ok?r.json():null).then(v=>{
+    if (!v || !(+v.build > APP_BUILD) || updShown) return; updShown = true;
+    const d = document.createElement('div'); d.id = 'updBox';
+    d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(5,20,14,.94);display:flex;align-items:center;justify-content:center;padding:24px';
+    d.innerHTML = '<div style="background:#fff;color:#12261d;border-radius:20px;padding:22px;max-width:360px;width:100%;text-align:center;font-family:inherit"><div style="font-size:42px">⬆️</div><h2 style="margin:6px 0 4px">Update available</h2><div style="color:#4b6358;font-size:15px;margin-bottom:16px">A new version of OneByte is ready. Please update now to keep using the app.<br><br><b>Tap Update → open the downloaded file → Install.</b></div><button id="updGo" style="width:100%;padding:14px;border:0;border-radius:12px;background:#0b6b45;color:#fff;font-size:17px;font-weight:700">Update now</button></div>';
+    document.body.appendChild(d);
+    $('updGo').onclick = ()=>{ try{ const x = window.open(APP_APK_URL, '_system'); if (!x) location.href = APP_APK_URL; }catch(e){ location.href = APP_APK_URL; } };
+    try{ if (navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
+  }).catch(()=>{});
+}
+setTimeout(checkUpdate, 1500); document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) checkUpdate(); }); setInterval(checkUpdate, 30*60000);
 function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2200); }
 function num(v){ const n = parseFloat(v); return isFinite(n) ? n : NaN; }
 function fmt(n){ return (Math.round(n*1000)/1000).toString(); }
