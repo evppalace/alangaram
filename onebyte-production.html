@@ -550,6 +550,7 @@ details.more[open]>summary{margin-bottom:10px}
   <div class="page" id="p-cstock"></div>
   <div class="page" id="p-creq"></div>
   <div class="page" id="p-pay"></div>
+  <div class="page" id="p-acct"></div>
   <div class="page" id="p-chat"></div>
   <div class="page" id="p-dresc"></div>
 
@@ -1243,7 +1244,7 @@ const SETUP_PIN = "1234"; // works only until the first Admin user is created
 const P = 'prod_'; // all data of this module lives under prod_* in Firebase, separate from the old sales data
 
 const ROLES = {
-  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat','roster','cstock','pay'] },
+  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat','roster','cstock','pay','acct'] },
   opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock','pay'] },
   prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock','pay'] },
   store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','mplan','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat','cstock','pay'] },
@@ -1251,13 +1252,13 @@ const ROLES = {
   cook:        { label:'Cook / Chef',        desc:'Requirement & cooking',          tabs:['home','mplan','cplan','shift','req','prod','issue','meals','dishes','attend','chat','pay'] },
   driver:      { label:'Driver',             desc:'Trips',                         tabs:['home','pay','attend','dresc','chat'] },
   supervisor:  { label:'Counter Supervisor', desc:'Leads the counter: roster, duties, counter stock, driver pickup & arrival, receiving',tabs:['home','mplan','shift','meals','roster','cstock','client','attend','poster','chat','creq','pay'], site:true },
-  purchase:    { label:'Purchase Manager',   desc:'Purchase, payments & accounts', tabs:['home','pay','purchase','stock','issue','req','attend','chat','cstock'] },
+  purchase:    { label:'Purchase Manager',   desc:'Purchase, payments & accounts', tabs:['home','pay','acct','purchase','stock','issue','req','attend','chat','cstock'] },
   aggregator:  { label:'Aggregator / Client', desc:'Live view, ratings, feedback, escalation', tabs:['agg','aglive','agtaste','agrate','agesc','agrep','agcontact'], siteOpt:true },
   dosamaster:  { label:'Dosa Master',        desc:'Raw material pick-up check, own counter',tabs:['home','mplan','shift','cstock','roster','attend','chat','creq','pay'], site:true },
   counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','mplan','shift','meals','dishes','attend','chat','roster','creq','pay'], site:true }
 };
 const isPMrole = r => r==='prodmanager' || r==='opsmanager';
-const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], cyl:['🔥','Cylinders'], mplan:['🍽️','Meal plan'], roster:['📅','Roster'], cstock:['📦','Counter stock'], creq:['🙋','Request'], pay:['💸','Payments'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
+const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], cyl:['🔥','Cylinders'], mplan:['🍽️','Meal plan'], roster:['📅','Roster'], cstock:['📦','Counter stock'], creq:['🙋','Request'], pay:['💸','Payments'], acct:['📒','Accounts'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
 const MEALS = ['breakfast','lunch','snacks','dinner'];
 const MEAL_ICON = {breakfast:'🌅', lunch:'🍛', snacks:'☕', dinner:'🌙'};
 const UNITS = ['kg','g','L','ml','nos','pack','box','bunch','pkt'];
@@ -1416,6 +1417,7 @@ function listenNow(){
   db.ref(P+'roster').limitToLast(8).on('value', x=>{ rosterData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'duty').limitToLast(10).on('value', x=>{ dutyData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'pay').limitToLast(600).on('value', x=>{ payData = x.val()||{}; renderAll(); }, ()=>{});
+  if (can('acct')) db.ref(P+'acct').limitToLast(2500).on('value', x=>{ acctData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'creq').limitToLast(5).on('value', x=>{ creqData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cstockDay').limitToLast(5).on('value', x=>{ cdayData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cstock').on('value', x=>{ cstockData = x.val()||{}; renderAll(); }, ()=>{});
@@ -1489,6 +1491,7 @@ function renderAll(){
   if (can('cstock'))   renderCstock();
   if (can('creq'))     renderCreq();
   if (can('pay'))      renderPay();
+  if (can('acct'))     renderAcct();
   if (can('dresc'))    renderDresc();
   try{ drvGate(); }catch(e){}
   if (can('chat'))     { renderChatList(); chatListen(); } else { try{ chatBadge(); }catch(e){} }
@@ -1536,7 +1539,7 @@ let homeMore = false;
 const BIGACT = {
   driver:[['pay','💸','Payment request','Diesel, toll, repairs — raise before paying']],
   opsmanager:[['pay','💸','Payments','Pay requests & accounts']],
-  purchase:[['pay','💸','Payments','Pay requests & accounts'],['purchase','🛒','Receive stock','Goods received from vendor'],['stock','📦','Check stock','Low & expiring items']],
+  purchase:[['acct','📒','Accounts','Daily expenses & income'],['pay','💸','Payments','Pay requests & accounts'],['purchase','🛒','Receive stock','Goods received from vendor'],['stock','📦','Check stock','Low & expiring items']],
   cook:[['cplan','🍳','Cooking plan','Today\'s menu from the office'],['shift','🛒','Evening order','Milk, curd, eggs, vegetables'],['req','📝','Send requirement','Vegetables & provisions'],['prod','🍳','Start cooking',"Today's dishes & quantities"],['dishes','🍛','Dishes','Dishes & recipes']],
   kitchen:[['pay','💸','Payment request','Raise a payment with vendor QR'],['cplan','🍳','Cooking plan','Today\'s menu from the office'],['shift','🛒','Evening order','Milk, curd, eggs, vegetables'],['prod','🍳','Start cooking',"Today's dishes & quantities"],['issue','📤','Issue to kitchen','Approved requirements'],['meals','🚚','Meals','Meals & dispatch']],
   store:[['pay','💸','Payment request','Raise a payment with vendor QR'],['purchase','🛒','Receive stock','Goods received from vendor'],['issue','📤','Issue to kitchen','Approved requirements'],['stock','📦','Check stock','Low & expiring items']],
@@ -5685,6 +5688,90 @@ function renderPay(){
   const mon = $('py_mon'); if (mon) mon.onchange = ()=>{ pyMonth = mon.value || pyMonth; mon.blur(); renderPay(); };
   const csv = $('py_csv'); if (csv) csv.onclick = ()=>{ const b = new Blob([payCsv(el._rows||[])], {type:'text/csv'}), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'payments-'+pyMonth+'.csv'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500); };
   const wa = $('py_wa'); if (wa) wa.onclick = ()=>{ const by = el._by||{}; shareWhatsApp(`*Payments — ${pyMonth}*\n`+Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${payCat(k)[1]} ${payCat(k)[2]}: ${rupee(v)}`).join('\n')+`\n*Total: ${rupee(el._tot||0)}*`); };
+}
+
+/* ============ ACCOUNTS (daily expenses + income; paid payment tickets flow in automatically) — Admin + Purchase Manager ============ */
+let acctData = {}, acMonth = '', acFilter = 'all', acCat = '', acMode = 'cash', acType = 'e';
+const AC_EXP = [['provisions','🛒','Provisions'],['veg','🥬','Vegetables'],['milk','🥛','Milk / curd'],['meat','🍗','Chicken / eggs'],['local','🏪','Local purchase'],['diesel','⛽','Diesel / fuel'],['transport','🛵','Rapido / auto / toll'],['gas','🔥','Gas cylinder'],['salary','💰','Salary / advance'],['rent','⚡','Rent / EB / water'],['repair','🔧','Repair / spares'],['packing','📦','Packing'],['misc','📌','Misc']];
+const AC_INC = [['aggregator','🤝','Aggregator payout'],['sales','🧾','Counter sales'],['otherinc','💵','Other income']];
+const AC_FROM_PAY = { diesel:'diesel', toll:'transport', repair:'repair', veg:'veg', grocery:'provisions', gas:'gas', meat:'meat', vendor:'local', advance:'salary', salary:'salary', other:'misc' };
+const acCat_ = (t,k) => { const L = t==='i'?AC_INC:AC_EXP; return L.find(c=>c[0]===k) || L[L.length-1]; };
+const acSite = id => id && id!=='all' && sitesAll[id] ? sitesAll[id].name : 'All / common';
+function acRows(month){
+  const out = [];
+  Object.entries(acctData||{}).forEach(([id,r])=>{ if (r && r.date && r.date.slice(0,7)===month) out.push({ id, t:r.t||'e', date:r.date, cat:r.cat, amt:+r.amt||0, who:r.who||'', note:r.note||'', mode:r.mode||'', siteId:r.siteId||'all', by:r.by||'', src:'manual', bill:!!r.bill, ts:r.ts||0 }); });
+  Object.entries(payData||{}).forEach(([id,r])=>{ if (!r || r.status!=='paid') return; const ts = (r.paid&&r.paid.ts)||r.ts, date = keyOf(new Date(ts)); if (date.slice(0,7)!==month) return;
+    out.push({ id:'pay:'+id, t:'e', date, cat:AC_FROM_PAY[r.cat]||'misc', amt:(r.paid&&r.paid.amt!=null)?+r.paid.amt:(+r.amt||0), who:r.vendor||r.payee||'', note:r.note||'', mode:(r.paid&&r.paid.mode)||'upi', siteId:r.siteId||'all', by:(r.paid&&r.paid.by)||r.by||'', src:'ticket', bill:!!(r.hasBill||r.billAdded), ts }); });
+  return out.sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
+}
+function acSum(rows){ const o = { i:0, e:0, cat:{}, site:{} }; rows.forEach(r=>{ if (r.t==='i') o.i += r.amt; else { o.e += r.amt; o.cat[r.cat] = (o.cat[r.cat]||0)+r.amt; o.site[r.siteId] = (o.site[r.siteId]||0)+r.amt; } }); return o; }
+function acCsv(rows){ const q = v => '"'+String(v==null?'':v).replace(/"/g,'""')+'"'; return ['Date,Type,Category,Paid to / from,Note,Mode,Counter,Amount,Entered by,Source,Bill'].concat(rows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(r=>[r.date, r.t==='i'?'Income':'Expense', acCat_(r.t,r.cat)[2], r.who, r.note, r.mode, acSite(r.siteId), r.amt, r.by, r.src==='ticket'?'Payment ticket':'Entered', r.bill?'yes':'no'].map(q).join(','))).join('\n'); }
+function acForm(t){
+  acType = t; acCat = ''; acMode = 'cash'; let bill = '';
+  const cats = t==='i' ? AC_INC : AC_EXP, vs = Object.entries(sites);
+  openSheet(`<h3 style="margin:0 0 8px">${t==='i'?'➕ Add income':'➖ Add expense'}</h3>
+    <input id="ac_amt" type="number" inputmode="decimal" min="0" step="any" placeholder="Amount ₹">
+    <div class="chips" id="ac_cats" style="margin-top:8px">${cats.map(c=>`<div class="chip" data-acc="${c[0]}">${c[1]} ${c[2]}</div>`).join('')}</div>
+    <input id="ac_who" placeholder="${t==='i'?'Received from (e.g. Tuko, counter)':'Paid to (shop / vendor / person)'}" style="margin-top:6px">
+    <div class="chips" id="ac_modes" style="margin-top:8px">${[['cash','💵 Cash'],['upi','📲 UPI'],['bank','🏦 Bank']].map(m=>`<div class="chip ${m[0]==='cash'?'active':''}" data-acm="${m[0]}">${m[1]}</div>`).join('')}</div>
+    <select id="ac_site" style="margin-top:8px"><option value="all">All / common (not for one counter)</option>${vs.map(([k,x])=>`<option value="${k}">${esc(x.name)}</option>`).join('')}</select>
+    <input id="ac_date" type="date" value="${todayKey()}" max="${todayKey()}" style="margin-top:6px">
+    <input id="ac_note" placeholder="Note (optional)" style="margin-top:6px">
+    ${t==='e'?`<div class="sub" style="margin-top:8px">Bill photo (optional)</div><input id="ac_bf" type="file" accept="image/*"><div id="ac_bp" style="margin-top:4px"></div>`:''}
+    <button class="btn save" id="ac_save" style="margin-top:10px">Save</button><button class="btn" id="ac_x" style="margin-top:6px">Cancel</button>`);
+  $('ac_cats').onclick = e=>{ const c = e.target.closest('[data-acc]'); if (!c) return; acCat = c.dataset.acc; $('ac_cats').querySelectorAll('.chip').forEach(x=>x.classList.toggle('active', x===c)); };
+  $('ac_modes').onclick = e=>{ const c = e.target.closest('[data-acm]'); if (!c) return; acMode = c.dataset.acm; $('ac_modes').querySelectorAll('.chip').forEach(x=>x.classList.toggle('active', x===c)); };
+  const bf = $('ac_bf'); if (bf) bf.onchange = e=>{ const f = e.target.files[0]; if (!f) return; pyCompress(f).then(d=>{ bill = d; $('ac_bp').innerHTML = `<img src="${d}" style="max-height:90px;border-radius:6px">`; }).catch(()=>toast('Could not read this photo')); };
+  $('ac_x').onclick = closeSheet;
+  $('ac_save').onclick = () => {
+    const amt = num($('ac_amt').value); if (!(amt>0)) return toast('Enter the amount'); if (!acCat) return toast('Choose a category');
+    const date = $('ac_date').value || todayKey(), who = $('ac_who').value.trim(); if (t==='e' && !who) return toast('Enter who it was paid to');
+    const dup = Object.values(acctData||{}).find(x=>x && x.t===t && x.amt===amt && x.cat===acCat && (x.who||'').toLowerCase()===who.toLowerCase() && x.date===date && Date.now()-(x.ts||0)<10*60000);
+    if (dup && !confirm('The same entry was saved a few minutes ago. Save again?')) return;
+    const ref = db.ref(P+'acct').push(), rec = { t, date, cat:acCat, amt, who, note:$('ac_note').value.trim()||null, mode:acMode, siteId:$('ac_site').value||'all', by:me.name, byId:me.id, ts:Date.now(), bill:!!bill };
+    $('ac_save').disabled = true;
+    ref.set(rec).then(()=>bill ? db.ref(P+'acctimg/'+ref.key).set(bill) : null).then(()=>{ closeSheet(); toast('Saved'); }).catch(()=>{ $('ac_save').disabled = false; toast('Could not save — check your connection'); });
+  };
+}
+function acDetail(r){
+  const c = acCat_(r.t,r.cat), pr = r.src==='ticket' ? r.id.slice(4) : '';
+  openSheet(`<h3 style="margin:0 0 6px">${c[1]} ${esc(c[2])} · ${rupee(r.amt)}</h3>
+    <div class="sub">${esc(r.date)} · ${r.t==='i'?'Income':'Expense'} · ${esc(r.mode||'—')}</div>
+    <div class="sub">${r.t==='i'?'From':'Paid to'}: <b>${esc(r.who||'—')}</b></div><div class="sub">Counter: ${esc(acSite(r.siteId))}</div>${r.note?`<div class="sub">📝 ${esc(r.note)}</div>`:''}
+    <div class="sub">Entered by ${esc(r.by||'—')}${r.src==='ticket'?' · automatically from a paid payment ticket':''}</div><div id="ac_img" style="margin-top:8px"></div>
+    ${r.src==='ticket'?`<button class="btn sec" id="ac_pt" style="margin-top:8px">Open the payment ticket</button>`:(me.role==='admin'?`<button class="btn danger" id="ac_del" style="margin-top:8px">🗑 Delete this entry</button>`:'')}<button class="btn" id="ac_cl" style="margin-top:6px">Close</button>`);
+  $('ac_cl').onclick = closeSheet;
+  if (r.src==='manual' && r.bill) db.ref(P+'acctimg/'+r.id).once('value').then(x=>{ if (x.val()) $('ac_img').innerHTML = `<img src="${x.val()}" style="max-width:100%;border-radius:8px;border:1px solid var(--line)">`; }).catch(()=>{});
+  const pt = $('ac_pt'); if (pt) pt.onclick = ()=>{ closeSheet(); setTimeout(()=>payDetail(pr), 150); };
+  const dl = $('ac_del'); if (dl) dl.onclick = ()=>{ if (!confirm('Delete this entry permanently?')) return; db.ref(P+'acct/'+r.id).remove().then(()=>db.ref(P+'acctimg/'+r.id).remove()).then(()=>{ closeSheet(); toast('Deleted'); }); };
+}
+function renderAcct(){
+  const el = $('p-acct'); if (!el || !me) return;
+  if (el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { skippedRender = true; return; }
+  if ($('sheet').classList.contains('show')) return;
+  if (!acMonth) acMonth = todayKey().slice(0,7);
+  const all = acRows(acMonth), sm = acSum(all), net = sm.i - sm.e, today = acSum(all.filter(r=>r.date===todayKey())), rows = all.filter(r=>acFilter==='all' || (acFilter==='e'?r.t==='e':r.t==='i'));
+  const mx = Math.max(1,...Object.values(sm.cat)), byDay = {}; rows.forEach(r=>{ (byDay[r.date] = byDay[r.date]||[]).push(r); });
+  const shiftM = n => { const d = new Date(acMonth+'-01T00:00:00'); d.setMonth(d.getMonth()+n); acMonth = keyOf(d).slice(0,7); renderAcct(); };
+  el.innerHTML = `<h2>📒 Accounts</h2>
+    <div class="two"><button class="btn save" id="ac_ne">➖ Add expense</button><button class="btn sec" id="ac_ni">➕ Add income</button></div>
+    <div class="row" style="margin:10px 0"><button class="btn sec" id="ac_pm" style="padding:9px 14px">‹</button><input type="month" id="ac_mon" value="${acMonth}" style="text-align:center"><button class="btn sec" id="ac_nm" style="padding:9px 14px">›</button></div>
+    <div class="card"><div class="row"><span class="grow">Income</span><b style="color:var(--green)">${rupee(sm.i)}</b></div>
+      <div class="row" style="margin-top:4px"><span class="grow">Expenses</span><b style="color:#b3261e">${rupee(sm.e)}</b></div>
+      <div class="row" style="margin-top:6px;border-top:1px solid var(--line);padding-top:6px"><b class="grow">${net>=0?'Profit':'Loss'} this month</b><b style="font-size:20px;color:${net>=0?'var(--green)':'#b3261e'}">${rupee(Math.abs(net))}</b></div>
+      ${acMonth===todayKey().slice(0,7)?`<div class="sub" style="margin-top:6px">Today: spent ${rupee(today.e)}${today.i?' · received '+rupee(today.i):''}</div>`:''}</div>
+    ${Object.keys(sm.cat).length?`<div class="card"><b>Where the money went</b>${Object.entries(sm.cat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div style="margin-top:8px"><div class="row"><span class="grow">${acCat_('e',k)[1]} ${esc(acCat_('e',k)[2])}</span><b>${rupee(v)}</b></div><div style="height:6px;border-radius:4px;background:var(--line);margin-top:3px"><div style="height:6px;border-radius:4px;background:var(--brand,#0b6b45);width:${Math.round(v/mx*100)}%"></div></div></div>`).join('')}
+      ${Object.keys(sm.site).length>1?`<div style="margin-top:12px"><b>By counter</b>${Object.entries(sm.site).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="row" style="margin-top:4px"><span class="grow">${esc(acSite(k))}</span><b>${rupee(v)}</b></div>`).join('')}</div>`:''}</div>`:''}
+    <div class="two" style="margin-top:6px"><button class="btn" id="ac_csv">⬇ Download CSV</button><button class="btn" id="ac_wa">📲 WhatsApp summary</button></div>
+    <div class="chips" style="margin-top:10px">${[['all','All'],['e','Expenses'],['i','Income']].map(f=>`<div class="chip ${acFilter===f[0]?'active':''}" data-acf="${f[0]}">${f[1]}</div>`).join('')}</div>
+    ${Object.keys(byDay).sort().reverse().map(d=>{ const ds = acSum(byDay[d]); return `<div class="sub" style="margin-top:10px;font-weight:700">${new Date(d+'T00:00:00').toLocaleDateString(LOC(),{weekday:'short',day:'numeric',month:'short'})} · ${ds.e?'spent '+rupee(ds.e):''}${ds.e&&ds.i?' · ':''}${ds.i?'received '+rupee(ds.i):''}</div>`+byDay[d].map(r=>{ const c = acCat_(r.t,r.cat); return `<div class="card tap" data-acr="${esc(r.id)}" style="margin-top:6px"><div class="row"><b class="grow">${c[1]} ${esc(c[2])}${r.who?' · '+esc(r.who):''}</b><b style="color:${r.t==='i'?'var(--green)':'#b3261e'}">${r.t==='i'?'+':'−'}${rupee(r.amt)}</b></div><div class="sub">${esc(r.mode||'')}${r.siteId&&r.siteId!=='all'?' · '+esc(acSite(r.siteId)):''}${r.note?' · '+esc(r.note):''}${r.src==='ticket'?' · 🔗 from payment ticket':''}${r.t==='e'&&!r.bill?' · no bill':''}</div></div>`; }).join(''); }).join('') || '<div class="empty">No entries this month yet. Tap “Add expense” for provisions, milk, diesel, Rapido and the rest.</div>'}`;
+  $('ac_ne').onclick = ()=>acForm('e'); $('ac_ni').onclick = ()=>acForm('i');
+  $('ac_pm').onclick = ()=>shiftM(-1); $('ac_nm').onclick = ()=>shiftM(1);
+  const mon = $('ac_mon'); mon.onchange = ()=>{ if (mon.value){ acMonth = mon.value; mon.blur(); renderAcct(); } };
+  el.querySelectorAll('[data-acf]').forEach(c=>c.onclick = ()=>{ acFilter = c.dataset.acf; renderAcct(); });
+  el.querySelectorAll('[data-acr]').forEach(c=>c.onclick = ()=>{ const r = all.find(x=>x.id===c.dataset.acr); if (r) acDetail(r); });
+  $('ac_csv').onclick = ()=>{ const b = new Blob([acCsv(all)], {type:'text/csv'}), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'accounts-'+acMonth+'.csv'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500); };
+  $('ac_wa').onclick = ()=>shareWhatsApp(`*Accounts — ${acMonth}*\nIncome: ${rupee(sm.i)}\nExpenses: ${rupee(sm.e)}\n*${net>=0?'Profit':'Loss'}: ${rupee(Math.abs(net))}*\n\n`+Object.entries(sm.cat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${acCat_('e',k)[1]} ${acCat_('e',k)[2]}: ${rupee(v)}`).join('\n'));
 }
 
 /* ============ MEAL PLAN (menu per counter & meal — pre-loaded daily, editable, shared) ============ */

@@ -39,6 +39,9 @@ const prodRules = () => {
     + ' || (auth.token.pay === true && (!' + closing + ' || ' + ADMIN + ' || ' + notAdminOnly + '))'
     + ')' } };
   r.prod_payimg = { '.read': STAFF, $k: { '.write': STAFF + ' && (!data.exists() || auth.token.pay === true)' } };
+  const ACCT = '(' + APP + " && (auth.token.admin === true || auth.token.role === 'purchase'))";
+  r.prod_acct = { '.read': ACCT, '.indexOn': ['date'], $id: { '.write': ACCT + ' && (' + ADMIN + " || (!data.exists() && newData.child('byId').val() === auth.uid))" } };
+  r.prod_acctimg = { '.read': ACCT, $k: { '.write': ACCT + ' && (' + ADMIN + ' || !data.exists())' } };
   return r;
 };
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');

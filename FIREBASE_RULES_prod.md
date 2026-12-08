@@ -116,3 +116,7 @@ prod_orders/<YYYY-MM-DD>/<counterId>/o/<orderId>, with a daily token counter at 
 "prod_pay": { ".read": true, ".write": true, ".indexOn": ["ts"] },
 "prod_payimg": { ".read": true, ".write": true }
 ```
+
+
+## Accounts (prod_acct, prod_acctimg)
+Admin + Purchase Manager only. Purchase Manager can add entries; only Admin can edit/delete. Included in `node apply-rules.js apply` (re-run it after updating).
