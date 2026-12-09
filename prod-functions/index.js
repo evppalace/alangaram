@@ -166,7 +166,7 @@ const istDate = (d = new Date()) => new Date(d.getTime() + 330 * 60000).toISOStr
 exports.dailySummary = onSchedule({ schedule: '30 21 * * *', timeZone: 'Asia/Kolkata', region: REGION }, async () => {
   const db = admin.database(), today = istDate();
   const [ses, att, esc, usr] = await Promise.all(['prod_sessions', 'prod_attendance/' + today, 'prod_escalations', 'prod_users'].map(p => db.ref(p).once('value').then(s => s.val() || {})));
-  const meals = Object.values(ses).filter(x => x.date === today);
+  const meals = Object.values(ses).filter(x => x.date === today && !x.skip);
   const T = (x, k) => (x.times && x.times[k]) || null;
   const cooked = meals.filter(x => T(x, 'prodDone')).length, arrived = meals.filter(x => T(x, 'arrived')).length;
   const staff = Object.values(usr).filter(u => u && !['aggregator', 'admin'].includes(u.role)).length;

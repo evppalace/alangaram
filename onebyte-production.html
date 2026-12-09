@@ -1924,7 +1924,7 @@ function renderMeals(){
     (MEALS.filter(m=>(site.meals||[]).includes(m))).forEach(meal=>{
       const sid = sidOf(mDate,siteId,meal), s = sessions[sid], st = stageOf(s);
       cards.push(`<div class="card" data-open="${sid}" style="cursor:pointer"><div class="row"><div style="font-size:26px">${MEAL_ICON[meal]}</div>
-        <div class="grow"><b>${logoImg(site,24)}${esc(site.name)} — ${meal}</b><div class="sub">${s?esc(['supervisor','counter'].includes(me.role)&&st.n<4?'In kitchen':st.label)+(st.n>=4? ' · '+hm(lastStamp(s)):''):'Not started'}</div>${wfLine(sid,s)}</div>
+        <div class="grow"><b>${logoImg(site,24)}${esc(site.name)} — ${meal}</b>${s&&s.skip?'<div class="sub" style="color:var(--red)">🚫 Not needed today</div>':''}<div class="sub">${s?esc(['supervisor','counter'].includes(me.role)&&st.n<4?'In kitchen':st.label)+(st.n>=4? ' · '+hm(lastStamp(s)):''):'Not started'}</div>${wfLine(sid,s)}</div>
         <div style="text-align:right"><div class="qty" style="font-size:14px;color:${st.n>=9?'var(--green)':st.n?'var(--amber)':'var(--muted)'}">${st.n}/9</div></div></div>
         <div style="height:5px;background:var(--line);border-radius:9px;margin-top:9px"><div style="height:5px;border-radius:9px;background:var(--green);width:${st.n/9*100}%"></div></div></div>`);
     });
@@ -1953,6 +1953,14 @@ function stepHead(n, title, ts, extra){
 }
 function renderSession(el){
   renderSession0(el);
+  if (me && me.role==='admin' && openSid){
+    const sid = openSid, [d,siteId,meal] = sid.split('_'), sk = (sessions[sid]||{}).skip, box = document.createElement('div'); box.className = 'card';
+    box.innerHTML = sk ? `<b>🚫 Not needed today</b><div class="sub">Cancelled by ${esc(sk.by||'admin')} · ${hm(sk.ts)}. No alarms or reminders for this meal.</div><button class="btn sec" id="skUndo" style="margin-top:8px">↩ Needed after all — bring it back</button>`
+      : `<b>Not needed today?</b><div class="sub">Admin only. Cancels this meal for the day — its alarms and reminders stop.</div><button class="btn danger" id="skSet" style="margin-top:8px">🚫 Not needed today</button>`;
+    el.appendChild(box);
+    const set = $('skSet'); if (set) set.onclick = ()=>{ if (confirm('Mark '+(sites[siteId]||{}).name+' — '+meal+' as NOT needed today? Alarms for it will stop.')) db.ref(P+'sessions/'+sid).update({ date:d, siteId, meal, skip:{ ts:Date.now(), by:me.name } }).then(()=>toast('Marked not needed today')); };
+    const un = $('skUndo'); if (un) un.onclick = ()=>db.ref(P+'sessions/'+sid+'/skip').remove().then(()=>toast('Brought back'));
+  }
   if (me && me.role==='driver'){   /* driver sees only: timeline, packed & loaded, vehicle trip, transfer */
     Array.from(el.children).forEach(c=>{ const keep = c.querySelector && (c.querySelector('.jstrip') || c.querySelector('#sBack') || c.querySelector('.stephd[data-step="3"],.stephd[data-step="4"],.stephd[data-step="6"]')); if (!keep) c.remove(); });
   }
@@ -2014,7 +2022,7 @@ function renderSession0(el){
       <label>🛣️ Meter (odometer) reading at START — km</label><input id="odoS" type="number" inputmode="decimal" step="any" placeholder="e.g. 45210" value="${s.odo&&s.odo.start!=null?s.odo.start:''}">
       ${photoBox(sid+'_odoS','Meter photo (start)')}
       <button class="btn sec save" id="btnOdoS">✅ Submit start meter reading${s.odo&&s.odo.start!=null?' (saved: '+fmt(s.odo.start)+' km)':''}</button>
-      ${loaded&&loaded.ts?`<button class="btn save" id="btnDepart">🚚 Start trip (departed)</button>`:'<div class="sub" style="margin-top:8px">Mark the food loaded first.</div>'}`:''}
+      ${loaded&&loaded.ts?`<button class="btn save" id="btnDepart">🚚 Start trip (departed)</button>`:(me.role==='admin'?`<div class="sub" style="margin-top:8px">Food loading was not recorded. As admin you can still start the trip.</div><button class="btn save" id="btnDepart">🚚 Start trip (departed) — admin</button>`:'<div class="sub" style="margin-top:8px">Mark the food loaded first.</div>')}`:''}
     ${dep&&dep.ts&&!(arr&&arr.ts)?`
       ${s.trackLast?`<div class="sub" style="margin-top:6px">Last position ${hm(s.trackLast.ts)}${s.trackLast.bg?' (background GPS)':''} · <a href="https://maps.google.com/?q=${s.trackLast.lat},${s.trackLast.lng}" target="_blank">open map</a></div>
       <iframe title="Vehicle position" loading="lazy" style="width:100%;height:190px;border:0;border-radius:10px;margin-top:6px" src="https://www.openstreetmap.org/export/embed.html?bbox=${s.trackLast.lng-0.012},${s.trackLast.lat-0.008},${s.trackLast.lng+0.012},${s.trackLast.lat+0.008}&layer=mapnik&marker=${s.trackLast.lat},${s.trackLast.lng}"></iframe>`:''}
@@ -4081,6 +4089,7 @@ function renderProd(){
   const date = mDate, list = visibleSites(), cards = [];
   list.forEach(([siteId,site])=>MEALS.filter(m=>(site.meals||[]).includes(m)).forEach(meal=>{
     if ((meal==='dinner'||meal==='snacks') && !wfOptOn(sidOf(date,siteId,meal))) return;
+    if ((sessions[sidOf(date,siteId,meal)]||{}).skip) return;
     const sid = sidOf(date,siteId,meal), s = sessions[sid]||{}, w = wfState(sid,s), st = stageOf(sessions[sid]);
     const done = w.pd && w.pd.ts, started = w.cs && w.cs.ts;
     const status = st.n ? st.label : (started?'Cooking':(w.pl&&w.pl.ts?'Plan received':(w.iss.n?'Material issued':'Waiting')));
@@ -4544,7 +4553,7 @@ function expiringMap(){
 /* breakfast + lunch always; dinner & snacks only once added for that day (or if they already have activity) */
 const wfOptOn = sid => { const s = sessions[sid]; return !!(s && (s.on || Object.keys(s.items||{}).length || s.times)); };
 function dayMeals(date, withOff){
-  const out = []; visibleSites().forEach(([siteId,site])=>MEALS.filter(m=>(site.meals||[]).includes(m)).forEach(meal=>{ const sid = sidOf(date,siteId,meal), opt = meal==='dinner'||meal==='snacks'; if (opt && !withOff && !wfOptOn(sid)) return; out.push({ sid, siteId, site, meal, opt, off: opt && !wfOptOn(sid) }); }));
+  const out = []; visibleSites().forEach(([siteId,site])=>MEALS.filter(m=>(site.meals||[]).includes(m)).forEach(meal=>{ const sid = sidOf(date,siteId,meal), opt = meal==='dinner'||meal==='snacks'; if (sessions[sid] && sessions[sid].skip) return; if (opt && !withOff && !wfOptOn(sid)) return; out.push({ sid, siteId, site, meal, opt, off: opt && !wfOptOn(sid) }); }));
   return out;
 }
 const tOk = (s,k) => !!(T(s,k) && T(s,k).ts);
