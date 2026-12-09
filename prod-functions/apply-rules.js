@@ -29,7 +29,7 @@ const prodRules = () => {
   r.prod_users = { '.read': APP, $uid: { '.write': ADMIN, photo: { '.write': APP + ' && auth.uid === $uid' } } };
   r.prod_cred = { '.read': ADMIN, '.write': ADMIN };
   r.prod_push = { '.read': ADMIN, $uid: { '.write': APP + ' && (auth.uid === $uid || ' + ADMIN + ')' } };
-  r.prod_settings = { '.read': APP, $k: { '.write': '(' + APP + " && $k !== 'payLimit') || " + ADMIN } };
+  r.prod_settings = { '.read': APP, $k: { '.write': '(' + APP + " && $k !== 'payLimit' && $k !== 'access') || " + ADMIN } };
   const lim = "(root.child('prod_settings/payLimit').exists() ? root.child('prod_settings/payLimit').val() : 5000)";
   const notAdminOnly = "(data.child('adm').val() !== true && data.child('cat').val() !== 'advance' && data.child('cat').val() !== 'salary' && (" + lim + " === 0 || data.child('amt').val() <= " + lim + "))";
   const closing = "(newData.child('status').val() === 'paid' || newData.child('status').val() === 'rejected')";

@@ -551,6 +551,7 @@ details.more[open]>summary{margin-bottom:10px}
   <div class="page" id="p-creq"></div>
   <div class="page" id="p-pay"></div>
   <div class="page" id="p-acct"></div>
+  <div class="page" id="p-access"></div>
   <div class="page" id="p-chat"></div>
   <div class="page" id="p-dresc"></div>
 
@@ -1244,7 +1245,7 @@ const SETUP_PIN = "1234"; // works only until the first Admin user is created
 const P = 'prod_'; // all data of this module lives under prod_* in Firebase, separate from the old sales data
 
 const ROLES = {
-  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat','roster','cstock','pay','acct'] },
+  admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat','roster','cstock','pay','acct','access'] },
   opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock','pay'] },
   prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock','pay'] },
   store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','mplan','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat','cstock','pay'] },
@@ -1258,7 +1259,7 @@ const ROLES = {
   counter:     { label:'Counter Staff',      desc:'Loading & weighing, own counter',tabs:['home','mplan','shift','meals','dishes','attend','chat','roster','creq','pay'], site:true }
 };
 const isPMrole = r => r==='prodmanager' || r==='opsmanager';
-const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], cyl:['🔥','Cylinders'], mplan:['🍽️','Meal plan'], roster:['📅','Roster'], cstock:['📦','Counter stock'], creq:['🙋','Request'], pay:['💸','Payments'], acct:['📒','Accounts'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
+const NAV = { req:['📝','Requirement'], prod:['👨‍🍳','Production'], dishes:['🍛','Dishes'], agrep:['📑','Reports'], agg:['🏠','Today'], aglive:['📍','Live'], agtaste:['👅','Taste QC'], agrate:['⭐','Rate'], agesc:['🚨','Escalate'], agcontact:['📞','Contact'], client:['💬','Client'], home:['🏠','Home'], stock:['📦','Stock'], purchase:['🛒','Purchase'], issue:['📤','Issue'], plan:['🗓️','Plan'], meals:['🍳','Meals'], reports:['📄','Reports'], trends:['📈','Trends'], masters:['⚙️','Masters'], users:['👥','Users'], attend:['🕒','Attendance'], shift:['🧾','Shift'], cplan:['🍳','Cook plan'], cyl:['🔥','Cylinders'], mplan:['🍽️','Meal plan'], roster:['📅','Roster'], cstock:['📦','Counter stock'], creq:['🙋','Request'], pay:['💸','Payments'], acct:['📒','Accounts'], access:['🎚️','Access'], poster:['🖼️','Poster'], chat:['🗨️','Chat'], dresc:['🆘','Problem'] };
 const MEALS = ['breakfast','lunch','snacks','dinner'];
 const MEAL_ICON = {breakfast:'🌅', lunch:'🍛', snacks:'☕', dinner:'🌙'};
 const UNITS = ['kg','g','L','ml','nos','pack','box','bunch','pkt'];
@@ -1312,13 +1313,19 @@ let aggs = {};
 let stockFilter = 'all', stockSearch = '', skippedRender = false, stockMode = 'all', userNav = false;
 const _ld = {};
 
+const accessOv = (role,key) => { const a = settings && settings.access; return a && a[role] && typeof a[role][key]==='boolean' ? a[role][key] : null; };
+const actionOn = (key, defRoles) => { if (!me) return false; if (me.role==='admin') return true; const o = accessOv(me.role,key); return o!==null ? o : defRoles.includes(me.role); };
 function can(tab){
   if (!me || !ROLES[me.role]) return false;
-  if (tab==='reports' || tab==='trends') return me.role==='admin' || !!(me.perms && me.perms.reports);
+  if (me.role==='admin') return true && (tab==='access' || ROLES.admin.tabs.includes(tab) || tab==='reports' || tab==='trends');
+  const o = accessOv(me.role, tab);
+  if (o!==null) return o;
+  if (tab==='reports' || tab==='trends') return !!(me.perms && me.perms.reports);
   return ROLES[me.role].tabs.includes(tab);
 }
 function tabsFor(){
   const t = ROLES[me.role].tabs.filter(x=>can(x));
+  if (me.role!=='admin') Object.keys(NAV).forEach(k=>{ if (!t.includes(k) && accessOv(me.role,k)===true) t.push(k); });
   ['reports','trends'].forEach(k=>{
     if (can(k) && !t.includes(k)){ let i = Math.max(t.indexOf('meals'), t.indexOf('reports'), t.indexOf('issue')); t.splice(i>=0?i+1:t.length, 0, k); }
   });
@@ -1492,6 +1499,7 @@ function renderAll(){
   if (can('creq'))     renderCreq();
   if (can('pay'))      renderPay();
   if (can('acct'))     renderAcct();
+  if (me.role==='admin') renderAccess();
   if (can('dresc'))    renderDresc();
   try{ drvGate(); }catch(e){}
   if (can('chat'))     { renderChatList(); chatListen(); } else { try{ chatBadge(); }catch(e){} }
@@ -1778,7 +1786,7 @@ function issueTargets(){
   out.push(['','General kitchen use (no meal)']);
   return out;
 }
-function canIssueRole(){ return me && ['admin','store','prodmanager','opsmanager'].includes(me.role); }
+function canIssueRole(){ return actionOn('x_issue', ['admin','store','prodmanager','opsmanager']); }
 function renderIssue(){
   const el = $('p-issue');
   if (el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { skippedRender = true; return; }
@@ -5551,7 +5559,7 @@ const PAY_ADMIN_CATS = ['advance','salary'], PAY_STAFF_CATS = ['advance','salary
 const payLimit = () => settings.payLimit!=null && settings.payLimit!=='' ? (+settings.payLimit||0) : 5000;
 const payNeedsAdmin = (cat, amt) => PAY_ADMIN_CATS.includes(cat) || (payLimit()>0 && amt>payLimit());
 const payCanAct = r => isPayer() && (!r.adm || me.role==='admin');
-const isPayer = () => !!me && PAYERS.includes(me.role);
+const isPayer = () => actionOn('x_pay', PAYERS);
 const payCat = k => PAY_CATS.find(c=>c[0]===k) || PAY_CATS[PAY_CATS.length-1];
 const rupee = n => '₹'+(Math.round((+n||0)*100)/100).toLocaleString('en-IN');
 const PAY_ST = { requested:['🟡 Waiting for payment','#8a5a00'], paid:['✅ Paid','#1b7a4b'], rejected:['✖ Rejected','#b3261e'], cancelled:['⚪ Cancelled','#666'] };
@@ -5781,11 +5789,35 @@ function renderAcct(){
   $('ac_wa').onclick = ()=>shareWhatsApp(`*Accounts — ${acMonth}*\nIncome: ${rupee(sm.i)}\nExpenses: ${rupee(sm.e)}\n*${net>=0?'Profit':'Loss'}: ${rupee(Math.abs(net))}*\n\n`+Object.entries(sm.cat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${acCat_('e',k)[1]} ${acCat_('e',k)[2]}: ${rupee(v)}`).join('\n'));
 }
 
+/* ============ ACCESS CONTROL — admin switches features on/off for each position ============ */
+let axRole = '';
+const AX_FEATURES = [['req','Requirement (cook list)'],['creq','Everyday requests / stock counts'],['prod','Production'],['dishes','Dishes master'],['mplan','Meal plan'],['cplan','Cooking plan'],['stock','Stock'],['purchase','Purchase'],['issue','Store issue'],['plan','Plan'],['meals','Meals'],['cstock','Counter stock'],['cyl','Cylinders'],['pay','Payments'],['acct','Accounts'],['reports','Reports'],['trends','Trends'],['attend','Attendance'],['shift','Shift'],['roster','Roster'],['poster','Daily poster'],['chat','Chat'],['dresc','Problem / SOS'],['masters','Masters (settings)']];
+const AX_ACTIONS = [['x_mpedit','Edit & publish the meal plan',['admin','opsmanager','prodmanager']],['x_issue','Issue stock from the store',['admin','store','prodmanager','opsmanager']],['x_pay','Mark payment tickets as paid',['admin','prodmanager','opsmanager','purchase']]];
+function axBase(role,key){ const a = AX_ACTIONS.find(x=>x[0]===key); if (a) return a[2].includes(role); if (key==='reports'||key==='trends') return false; return (ROLES[role].tabs||[]).includes(key); }
+function renderAccess(){
+  const el = $('p-access'); if (!el || !me || me.role!=='admin') return;
+  const roles = Object.keys(ROLES).filter(r=>r!=='admin' && ROLES[r] && !/^agg/.test(r) && r!=='client' && (ROLES[r].tabs||[]).length);
+  if (!axRole || !roles.includes(axRole)) axRole = roles[0];
+  const ov = (settings.access||{})[axRole] || {}, n = Object.keys(ov).length;
+  const row = (k,label,def) => { const o = typeof ov[k]==='boolean' ? ov[k] : null, on = o!==null ? o : def; return `<div class="row" style="margin-top:8px;align-items:center"><div class="grow"><b>${esc(label)}</b>${o===null?`<div class="sub" style="margin:0">${def?'On':'Off'} by default</div>`:`<div class="sub" style="margin:0;color:#8a5a00">Changed by you (default ${def?'on':'off'})</div>`}</div><label class="axsw"><input type="checkbox" data-axk="${k}" ${on?'checked':''}><span></span></label></div>`; };
+  el.innerHTML = `<style>.axsw{position:relative;display:inline-block;width:52px;height:30px;flex:none}.axsw input{opacity:0;width:0;height:0}.axsw span{position:absolute;inset:0;background:#8a9a92;border-radius:30px;transition:.2s}.axsw span:before{content:"";position:absolute;height:24px;width:24px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}.axsw input:checked+span{background:#0b9a63}.axsw input:checked+span:before{transform:translateX(22px)}</style>
+    <h2>🎚️ Access control</h2><div class="sub">Choose a position, then switch features on or off for everyone in that position. Changes apply the next time they open the app. You (Admin) always see everything.</div>
+    <div class="chips" style="margin-top:8px">${roles.map(r=>`<div class="chip ${r===axRole?'active':''}" data-axr="${r}">${esc(ROLES[r].label)}</div>`).join('')}</div>
+    <div class="card" style="margin-top:10px"><b>${esc(ROLES[axRole].label)}</b><div class="sub">${esc(ROLES[axRole].desc||'')}</div>
+      <div class="sub" style="margin-top:6px;font-weight:700">Screens</div>${AX_FEATURES.map(([k,l])=>row(k,l,axBase(axRole,k))).join('')}
+      <div class="sub" style="margin-top:14px;font-weight:700">Actions</div>${AX_ACTIONS.map(([k,l])=>row(k,l,axBase(axRole,k))).join('')}
+      ${n?`<button class="btn sec" id="ax_reset" style="margin-top:14px">↺ Back to default for ${esc(ROLES[axRole].label)} (${n} change${n>1?'s':''})</button>`:''}</div>
+    <div class="sub" style="margin-top:8px">Switching a screen on only shows it — the database still decides what that position may read or change, so a screen can look empty if the position has no data access.</div>`;
+  el.querySelectorAll('[data-axr]').forEach(c=>c.onclick=()=>{ axRole = c.dataset.axr; renderAccess(); });
+  el.querySelectorAll('[data-axk]').forEach(c=>c.onchange=()=>{ const k = c.dataset.axk, v = c.checked, def = axBase(axRole,k); const ref = db.ref(P+'settings/access/'+axRole+'/'+k); (v===def ? ref.remove() : ref.set(v)).then(()=>toast(ROLES[axRole].label+': '+(AX_FEATURES.concat(AX_ACTIONS).find(x=>x[0]===k)||[,k])[1]+' '+(v?'ON':'OFF'))).catch(()=>{ toast('Could not save'); renderAccess(); }); });
+  const rs = $('ax_reset'); if (rs) rs.onclick = ()=>{ if (confirm('Reset all switches for '+ROLES[axRole].label+' to the default?')) db.ref(P+'settings/access/'+axRole).remove().then(()=>toast('Reset')); };
+}
+
 /* ============ MEAL PLAN (menu per counter & meal — pre-loaded daily, editable, shared) ============ */
 const mpOptOn = (sid,m) => (m!=='snacks'&&m!=='dinner') || (m==='snacks'?mpSnacks:mpDinner) || mpArr((mpRec(mpDate,sid,m)||{}).lines).length>0;
 let mpDinner = false, mpSnacks = false, mpAddMeal = {}, mpSite = '', mpMealSel = 'all', homeFull = false, hmInit = false;
 let mplanData = {}, mpDate = (new Date().getHours()>=16 ? tomorrowKey() : todayKey()), mpDraft = {}, mpCustom = {};
-const canMp = () => me && ['admin','opsmanager','prodmanager'].includes(me.role);
+const canMp = () => actionOn('x_mpedit', ['admin','opsmanager','prodmanager']);
 const mpRec = (d,site,meal) => (((mplanData||{})[d]||{})[site]||{})[meal] || null;
 function mpBase(d, site, meal){
   const rec = mpRec(d,site,meal); if (rec && rec.lines) return { lines:rec.lines, rec, from:null };
