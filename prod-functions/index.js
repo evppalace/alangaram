@@ -26,7 +26,7 @@ async function send(targets, title, body, ref, extra) {
     tokens: targets.map(t => t.token),
     notification: { title, body: (ref ? ref + ' · ' : '') + body },
     data: Object.assign({ ref: ref || '' }, extra || {}),
-    android: { priority: 'high', notification: Object.assign({ tag: ref || undefined }, extra && extra.loud ? { channelId: 'urgent', sound: 'default', defaultVibrateTimings: true, priority: 'max' } : {}) }
+    android: { priority: 'high', notification: Object.assign({ tag: ref || undefined, icon: 'ic_stat_onebyte', color: '#D4A53C' }, extra && extra.loud ? { channelId: 'urgent', sound: 'default', defaultVibrateTimings: true, priority: 'max' } : {}) }
   });
   const dead = [];
   res.responses.forEach((r, i) => { if (!r.success && /registration-token-not-registered|invalid-argument|invalid-registration/.test((r.error && r.error.code) || '')) dead.push(targets[i].path); });

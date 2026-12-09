@@ -71,6 +71,10 @@ jobs:
               r=im.resize((sz,sz), Image.LANCZOS)
               for n in ('ic_launcher.png','ic_launcher_round.png','ic_launcher_foreground.png'):
                   r.save(f'{res}/mipmap-{d}/{n}')
+          st=Image.open('resources/stat.png').convert('RGBA')
+          for d,sz in {'mdpi':24,'hdpi':36,'xhdpi':48,'xxhdpi':72,'xxxhdpi':96}.items():
+              os.makedirs(f'{res}/drawable-{d}', exist_ok=True)
+              st.resize((sz,sz), Image.LANCZOS).save(f'{res}/drawable-{d}/ic_stat_onebyte.png')
           PY
           npx cap sync android
           if [ -f google-services.json ]; then cp google-services.json android/app/google-services.json; fi
@@ -101,6 +105,15 @@ jobs:
               i=m.index('android.intent.category.LAUNCHER'); j=m.index('</activity>', i)
               m=m[:j]+'<meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>'+m[j:]
               open(mp,'w').write(m)
+          m=open(mp).read()
+          if 'default_notification_icon' not in m:
+              if 'xmlns:tools' not in m: m=m.replace('<manifest ','<manifest xmlns:tools="http://schemas.android.com/tools" ',1)
+              m=m.replace('</application>','<meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_onebyte" tools:replace="android:resource"/><meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/onebyte_gold" tools:replace="android:resource"/></application>')
+              open(mp,'w').write(m)
+          cp=res+'/values/colors.xml'
+          c=open(cp).read() if os.path.exists(cp) else '<?xml version="1.0" encoding="utf-8"?><resources></resources>'
+          if 'onebyte_gold' not in c:
+              open(cp,'w').write(c.replace('</resources>','<color name="onebyte_gold">#D4A53C</color></resources>'))
           PY
           grep -n "shortcuts" android/app/src/main/AndroidManifest.xml
       - name: Fixed signing key + version number
