@@ -4412,7 +4412,7 @@ function dlList(dateKey, roleOnly){
   Object.entries(sites).forEach(([siteId,site])=>{
     if (ROLES[me.role] && ROLES[me.role].site && me.siteId && me.siteId!=='all' && me.siteId!==siteId) return;
     (site.meals||[]).forEach(meal=>{
-      const sid = sidOf(dateKey,siteId,meal), w = wfState(sid, sessions[sid]);
+      const sid = sidOf(dateKey,siteId,meal); if ((sessions[sid]||{}).skip || ((meal==='dinner'||meal==='snacks') && !wfOptOn(sid))) return; const w = wfState(sid, sessions[sid]);
       DL_STEPS.forEach(st=>{
         const hh = dlTime(site,meal,st); if (!hh) return;
         const due = dlAt(dateKey,hh), start = due - dlLead(st)*60000, over = Math.floor((now-due)/60000);
@@ -4443,10 +4443,14 @@ function dlPaint(list, lv){
   const b = dlBox(), sig = list.map(a=>a.key+a.level+Math.floor(a.over/1)).join(',');
   if (b._sig === sig) return; b._sig = sig;
   b.innerHTML = `<div class="ab-card dl"><div class="ab-ic">⏰</div><h3>${list.some(a=>a.over>0)?'OVERDUE — act now':'Deadline coming up'}</h3><div class="sub" style="text-align:center;margin-bottom:6px">This alarm keeps ringing, louder every few minutes, until the step is done in the app.</div>
-    ${list.slice(0,4).map(a=>`<div class="ab-row"><b>${a.st.ic} ${esc(a.st.l)}</b><div>${esc(a.site)} · ${esc(a.meal)} · due <b>${esc(a.hh)}</b> — ${a.over>0?'<span style="color:#b3261e;font-weight:800">'+a.over+' min overdue</span>':'in '+Math.max(0,-a.over)+' min'}${a.esc?' <i>(escalated to you)</i>':''}</div></div>`).join('')}
+    ${list.slice(0,4).map(a=>`<div class="ab-row"><b>${a.st.ic} ${esc(a.st.l)}</b><div>${esc(a.site)} · ${esc(a.meal)} · due <b>${esc(a.hh)}</b> — ${a.over>0?'<span style="color:#b3261e;font-weight:800">'+a.over+' min overdue</span>':'in '+Math.max(0,-a.over)+' min'}${a.esc?' <i>(escalated to you)</i>':''}</div>
+      <div class="row" style="margin-top:6px;gap:6px"><button class="btn save" data-dlgo="${list.indexOf(a)}" style="padding:9px 14px;font-size:14px;flex:1">➜ Fix this now</button>${me.role==='admin'?`<button class="btn sec" data-dlskip="${list.indexOf(a)}" style="padding:9px 12px;font-size:13px">🚫 Not needed</button>`:''}</div></div>`).join('')}
     ${list.length>4?`<div class="sub">+${list.length-4} more</div>`:''}
     <div class="two" style="margin-top:12px"><button class="btn" id="dlOpen">Do it now</button><button class="btn sec" id="dlSnz">Snooze 2 min</button></div></div>`;
   b.classList.add('show');
+  const dlGo = a => { if (me.role==='driver'){ go('home'); } else { mDate = a.sid.split('_')[0]; if (a.st.go==='meals'){ openSid = a.sid; } if (['issue','prod','meals'].includes(a.st.go) && can(a.st.go)) go(a.st.go); } b.classList.remove('show'); b._sig=''; dlSnooze[a.key] = Date.now()+90*1000; try{ if (navigator.vibrate) navigator.vibrate(0); }catch(e){} try{ window.scrollTo(0,0); }catch(e){} };
+  b.querySelectorAll('[data-dlgo]').forEach(x=>x.onclick = ()=>dlGo(list[+x.dataset.dlgo]));
+  b.querySelectorAll('[data-dlskip]').forEach(x=>x.onclick = ()=>{ const a = list[+x.dataset.dlskip], [d,siteId,meal] = a.sid.split('_'); if (!confirm('Mark '+a.site+' — '+a.meal+' as NOT needed today? All its alarms will stop.')) return; db.ref(P+'sessions/'+a.sid).update({ date:d, siteId, meal, skip:{ ts:Date.now(), by:me.name } }).then(()=>{ toast('Marked not needed today'); b._sig=''; }); });
   $('dlOpen').onclick = ()=>{ const a = list[0]; if (me.role==='driver'){ go('home'); b.classList.remove('show'); b._sig=''; list.forEach(x=>dlSnooze[x.key] = Date.now()+90*1000); return; } if (a.st.go==='meals'){ openSid = a.sid; } if (a.st.go==='issue' || a.st.go==='prod' || a.st.go==='meals'){ if (can(a.st.go)) go(a.st.go); } b.classList.remove('show'); b._sig=''; list.forEach(x=>dlSnooze[x.key] = Date.now()+90*1000); };
   $('dlSnz').onclick = ()=>{ list.forEach(x=>dlSnooze[x.key] = Date.now()+120000); b.classList.remove('show'); b._sig=''; try{ if (navigator.vibrate) navigator.vibrate(0); }catch(e){} };
 }
