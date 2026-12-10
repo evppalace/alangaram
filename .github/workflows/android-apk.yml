@@ -66,11 +66,20 @@ jobs:
           res='android/app/src/main/res'
           shutil.rmtree(res+'/mipmap-anydpi-v26', ignore_errors=True)
           im=Image.open('resources/icon.png').convert('RGBA')
+          fgim=Image.open('resources/icon-fg.png').convert('RGBA')
           for d,sz in {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}.items():
               os.makedirs(f'{res}/mipmap-{d}', exist_ok=True)
               r=im.resize((sz,sz), Image.LANCZOS)
-              for n in ('ic_launcher.png','ic_launcher_round.png','ic_launcher_foreground.png'):
+              for n in ('ic_launcher.png','ic_launcher_round.png'):
                   r.save(f'{res}/mipmap-{d}/{n}')
+              fsz=int(sz*108/48)
+              fgim.resize((fsz,fsz), Image.LANCZOS).save(f'{res}/mipmap-{d}/ic_launcher_foreground.png')
+          os.makedirs(res+'/mipmap-anydpi-v26', exist_ok=True)
+          os.makedirs(res+'/drawable', exist_ok=True)
+          open(res+'/drawable/ic_launcher_bg.xml','w').write('<?xml version="1.0" encoding="utf-8"?><shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><gradient android:angle="270" android:startColor="#E8DCBE" android:endColor="#FAF4E4"/></shape>')
+          ad='<?xml version="1.0" encoding="utf-8"?><adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/ic_launcher_bg"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>'
+          for n in ('ic_launcher.xml','ic_launcher_round.xml'):
+              open(res+'/mipmap-anydpi-v26/'+n,'w').write(ad)
           st=Image.open('resources/stat.png').convert('RGBA')
           for d,sz in {'mdpi':24,'hdpi':36,'xhdpi':48,'xxhdpi':72,'xxxhdpi':96}.items():
               os.makedirs(f'{res}/drawable-{d}', exist_ok=True)
