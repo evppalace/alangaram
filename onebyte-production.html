@@ -4584,8 +4584,8 @@ function flowCardHtml(date, title){
   const f = dayFlow(date), isTomorrow = date===dayKey(1);
   return `<div class="card flow5"><div class="row"><b class="grow">${title||'Production flow'} — ${date===todayKey()?'today':isTomorrow?'tomorrow':esc(date)}</b></div>
     ${f.steps.map((s,i)=>{ const mine = s.roles.includes(me.role), now = i===f.cur;
-      const tab = s.n===5 && !can('prod') ? 'meals' : s.go, ok = can(tab);
-      return `<div class="fstep ${s.done?'done':''} ${now?'now':''} ${ok?'tap':''}" ${ok?`data-flowgo="${tab}" data-flowdate="${esc(date)}"`:''}><div class="fdot">${s.done?'✓':s.n}</div><div class="grow"><b>${s.ic} ${s.t}</b>${now&&mine?' <span class="yours">👉 Your turn</span>':''}<div class="sub">${esc(s.txt)}</div><div class="sub who">${esc(s.who)}</div></div>${ok?'<span class="chev">›</span>':''}</div>`; }).join('')}</div>`;
+      const tab = s.n===5 ? 'meals' : s.go, ok = can(tab), nx = s.n===5 ? ((f.ms||[]).find(m=>!T(sessions[m.sid],'arrived'))||(f.ms||[])[0]) : null;
+      return `<div class="fstep ${s.done?'done':''} ${now?'now':''} ${ok?'tap':''}" ${ok?`data-flowgo="${tab}" data-flowdate="${esc(date)}" ${nx?`data-flowsid="${esc(nx.sid)}"`:''}`:''}><div class="fdot">${s.done?'✓':s.n}</div><div class="grow"><b>${s.ic} ${s.t}</b>${now&&mine?' <span class="yours">👉 Your turn</span>':''}<div class="sub">${esc(s.txt)}</div><div class="sub who">${esc(s.who)}</div></div>${ok?'<span class="chev">›</span>':''}</div>`; }).join('')}</div>`;
 }
 
 /* what should THIS person do next? */
@@ -4640,7 +4640,7 @@ function nextCardHtml(){
 document.addEventListener('click', e=>{
   if (!me) return;
   const n = e.target.closest && e.target.closest('[data-next]'); if (n){ const t = nextTask(); if (t) openLink(t); return; }
-  const f = e.target.closest && e.target.closest('[data-flowgo]'); if (f){ openLink({ go:f.dataset.flowgo, date:f.dataset.flowdate }); }
+  const f = e.target.closest && e.target.closest('[data-flowgo]'); if (f){ openLink({ go:f.dataset.flowgo, date:f.dataset.flowdate, sid:f.dataset.flowsid||undefined }); }
 });
 
 /* open the exact screen a notification is about */
