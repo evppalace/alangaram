@@ -296,17 +296,20 @@
   <!-- SCREEN 1: MOBILE NUMBER -->
   <section class="screen active" id="screen-phone">
     <h1 class="hero">Scan. Order.<br>Skip the queue.</h1>
-    <p class="sub">Enter your mobile number to start your order at this counter.</p>
+    <p class="sub">Enter your name and mobile number. You only do this once on this phone.</p>
 
-    <label class="field-label">Mobile number</label>
+    <label class="field-label">Your name</label>
+    <div class="input-row"><input type="text" id="nameInput" maxlength="30" autocomplete="name" placeholder="Your name" style="flex:1"></div>
+
+    <label class="field-label" style="margin-top:12px">Mobile number</label>
     <div class="input-row">
       <span class="prefix">+91</span>
       <input type="tel" id="phoneInput" maxlength="10" inputmode="numeric" placeholder="98765 43210">
     </div>
     <div class="error-msg" id="phoneError"></div>
 
-    <button class="btn btn-primary btn-block" id="sendOtpBtn" disabled>Send OTP</button>
-    <p class="helper-msg">We'll text you a 6-digit code to verify it's you.</p>
+    <button class="btn btn-primary btn-block" id="sendOtpBtn" disabled>Continue</button>
+    <p class="helper-msg">No code needed. Next time we will remember you.</p>
     <div id="recaptcha-container"></div>
   </section>
 
@@ -334,6 +337,7 @@
     <div class="menu-header">
       <h1 class="hero" style="font-size:22px;">Today's Menu</h1>
       <p class="sub" style="margin-bottom:14px;">Kalyana Sapadu · Freshly prepared to order</p>
+      <p class="sub" style="margin:-8px 0 12px;font-weight:600"><span id="welcomeName"></span> <a href="#" id="switchUser" style="color:#1a6b34;margin-left:8px">Not you?</a></p>
     </div>
     <div class="veg-toggle-row">
       <span>Veg only</span>
@@ -582,20 +586,53 @@ const phoneInput = document.getElementById('phoneInput');
 const sendOtpBtn = document.getElementById('sendOtpBtn');
 const phoneError = document.getElementById('phoneError');
 
+const nameInput = document.getElementById('nameInput');
+const REQUIRE_OTP = false;   // true = old SMS-code login (slow, shows robot check). false = remember name + number on the phone.
+const CUST_KEY = 'onebyte_customer';
+const validPhone = () => phoneInput.value.length === 10;
+const validName = () => nameInput.value.trim().length >= 2;
+function refreshContinue(){ sendOtpBtn.disabled = !(validPhone() && validName()); }
+
 phoneInput.addEventListener('input', () => {
   phoneInput.value = phoneInput.value.replace(/\D/g,'').slice(0,10);
-  sendOtpBtn.disabled = phoneInput.value.length !== 10;
-  phoneError.textContent = '';
+  refreshContinue(); phoneError.textContent = '';
+  // Known number on a new phone: recall the name from the database so they can go straight in.
+  if (phoneInput.value.length === 10 && !nameInput.value.trim() && db){
+    const typed = phoneInput.value;
+    db.ref('onebyte_customers/' + typed + '/name').once('value').then(sn => {
+      if (phoneInput.value === typed && sn.exists() && !nameInput.value.trim()){ nameInput.value = sn.val(); refreshContinue(); }
+    }).catch(()=>{});
+  }
 });
+nameInput.addEventListener('input', () => { refreshContinue(); phoneError.textContent = ''; });
+[nameInput, phoneInput].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter' && !sendOtpBtn.disabled) sendOtpBtn.click(); }));
+
+function enterApp(name, phone){
+  state.phone = phone; state.name = name;
+  document.getElementById('welcomeName').textContent = 'Hi, ' + name;
+  renderMenu(); showScreen('screen-menu');
+}
+function rememberCustomer(name, phone){
+  try { localStorage.setItem(CUST_KEY, JSON.stringify({ name, phone })); } catch(e){}
+  // best-effort: lets the same number sign in on another phone without retyping the name
+  if (db) db.ref('onebyte_customers/' + phone.replace('+91','')).update({ name, phone, lastSeen: Date.now() }).catch(()=>{});
+}
+async function anonSignIn(){ if (auth && !auth.currentUser){ try { await auth.signInAnonymously(); } catch(e){ console.warn('anon auth', e); } } }
 
 sendOtpBtn.addEventListener('click', async () => {
   ensureAudio();
-  const phone = '+91' + phoneInput.value;
+  const phone = '+91' + phoneInput.value, name = nameInput.value.trim();
   state.phone = phone;
   sendOtpBtn.disabled = true;
-  sendOtpBtn.textContent = 'Sending…';
+  sendOtpBtn.textContent = REQUIRE_OTP ? 'Sending…' : 'Please wait…';
 
   try {
+    if (!REQUIRE_OTP){
+      await anonSignIn();
+      rememberCustomer(name, phone);
+      enterApp(name, phone);
+      return;
+    }
     if (auth) {
       if (!window.recaptchaVerifier) {
         window.recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', { size: 'invisible' });
@@ -603,24 +640,28 @@ sendOtpBtn.addEventListener('click', async () => {
       }
       state.confirmationResult = await auth.signInWithPhoneNumber(phone, window.recaptchaVerifier);
     } else {
-      // Demo mode — no real Firebase connected yet
       await new Promise(r => setTimeout(r, 600));
     }
     document.getElementById('otpPhoneLabel').textContent = phone;
     showScreen('screen-otp');
     document.querySelectorAll('#otpBoxes input')[0].focus();
   } catch(err){
-    phoneError.textContent = 'Error: ' + (err.code || '') + ' — ' + (err.message || 'Could not send OTP.');
+    phoneError.textContent = 'Could not continue. Check your internet and try again.';
     console.error(err);
-    // Reset recaptcha so the next attempt gets a fresh widget instead of a stuck one
     if (window.recaptchaVerifier) {
       try { window.recaptchaVerifier.clear(); } catch(e){}
       window.recaptchaVerifier = null;
     }
   } finally {
     sendOtpBtn.disabled = false;
-    sendOtpBtn.textContent = 'Send OTP';
+    sendOtpBtn.textContent = REQUIRE_OTP ? 'Send OTP' : 'Continue';
   }
+});
+
+document.getElementById('switchUser').addEventListener('click', e => {
+  e.preventDefault();
+  try { localStorage.removeItem(CUST_KEY); } catch(x){}
+  state.cart = {}; nameInput.value = ''; phoneInput.value = ''; refreshContinue(); showScreen('screen-phone');
 });
 
 /* ============================================================
@@ -653,8 +694,7 @@ verifyOtpBtn.addEventListener('click', async () => {
       // Demo mode: accept any 6-digit code
       await new Promise(r => setTimeout(r, 500));
     }
-    renderMenu();
-    showScreen('screen-menu');
+    const nm = nameInput.value.trim() || 'Guest'; rememberCustomer(nm, state.phone); enterApp(nm, state.phone);
   } catch(err){
     otpError.textContent = 'Incorrect code. Please try again.';
     verifyOtpBtn.disabled = false;
@@ -815,6 +855,7 @@ document.getElementById('payBtn').addEventListener('click', async () => {
     await orderRef.set({
       token: state.tokenNumber,
       phone: state.phone,
+      customerName: state.name || null,
       counterId: COUNTER_ID,
       items: state.cart,
       itemNames: Object.entries(state.cart).map(([id,qty]) => {
@@ -1057,6 +1098,11 @@ async function loadMenuAndCounter(){
 
 /* Init */
 loadMenuAndCounter();
+/* Returning customer on this phone: skip login completely and open their account */
+(function(){
+  let c = null; try { c = JSON.parse(localStorage.getItem(CUST_KEY) || 'null'); } catch(e){}
+  if (c && c.phone && c.name){ nameInput.value = c.name; phoneInput.value = c.phone.replace('+91',''); anonSignIn(); enterApp(c.name, c.phone); }
+})();
 </script>
 </body>
 </html>
