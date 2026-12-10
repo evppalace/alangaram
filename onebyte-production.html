@@ -917,7 +917,6 @@ const I18N_DICT = {
 "Select items (optional)":["सामान चुनें (वैकल्पिक)","பொருட்களைத் தேர்ந்தெடு (விருப்பம்)"],
 "+ Add another item":["+ और सामान जोड़ें","+ இன்னொரு பொருளைச் சேர்"],
 "Note (optional)":["नोट (वैकल्पिक)","குறிப்பு (விருப்பம்)"],
-"Send requirement":["आवश्यकता भेजें","தேவையை அனுப்பு"],
 "Approve":["स्वीकृत करें","ஒப்புக்கொள்"],
 "Send back":["वापस भेजें","திருப்பி அனுப்பு"],
 "Step 3 — Prepare kitchen issue":["चरण 3 — रसोई निकासी तैयार करें","படி 3 — சமையலறை வழங்கலைத் தயாரி"],
@@ -940,7 +939,6 @@ const I18N_DICT = {
 "Send entire plan":["पूरी योजना भेजें","முழுத் திட்டத்தையும் அனுப்பு"],
 "No dishes planned yet.":["अभी कोई व्यंजन नियोजित नहीं।","இன்னும் உணவுகள் திட்டமிடப்படவில்லை."],
 "Cooking complete":["खाना बनना पूरा","சமையல் முடிந்தது"],
-"Cooking started":["खाना बनना शुरू हुआ","சமையல் தொடங்கியது"],
 "Packed":["पैक हो गया","பேக் செய்யப்பட்டது"],
 "Loaded in vehicle":["वाहन में लोड हुआ","வாகனத்தில் ஏற்றப்பட்டது"],
 "Food loaded":["खाना लोड हुआ","உணவு ஏற்றப்பட்டது"],
@@ -1071,7 +1069,6 @@ const I18N_DICT = {
 "Search item (English / தமிழ்)":["सामान खोजें (English / தமிழ்)","பொருளைத் தேடு (English / தமிழ்)"],
 "Search dish":["व्यंजन खोजें","உணவைத் தேடு"],
 "Type a reply":["जवाब लिखें","பதிலை எழுதவும்"],
-"Message":["संदेश","செய்தி"],
 "Cooking complete? The food will go to QC & dispatch.":["खाना बन गया? अब यह QC और डिस्पैच में जाएगा।","சமையல் முடிந்ததா? உணவு QC & அனுப்புதலுக்குச் செல்லும்."],
 "Close this meal? The report can then be sent.":["यह भोजन बंद करें? इसके बाद रिपोर्ट भेजी जा सकेगी।","இந்த உணவு வேளையை முடிக்கவா? இதன்பின் அறிக்கையை அனுப்பலாம்."]
 };
@@ -3211,7 +3208,7 @@ function renderAgRate(){
     <label>Your message</label><textarea id="fb_text" rows="3" placeholder="Tell us what you noticed — taste, quantity, service, anything">${esc(fbDraft.text)}</textarea>
     ${photoBox(draftCtx('fb'),'Add photo',{draft:'fb'})}
     <button class="btn save" id="fb_send">Send to Kalyana Sapadu</button></div>
-  ${myFb.length?`<h2>Your messages</h2>${myFb.map(([id,f])=>`<div class="card"><div class="row"><b class="grow">${(FB_TYPES.find(x=>x[0]===f.type)||[0,f.type])[1]}</b><span class="badge ${f.reply?'':'amber'}">${f.reply?'replied':'sent'}</span></div><div style="font-size:13.5px;margin-top:4px">${esc(f.text)}</div>${f.photoKey?photoBox(f.photoKey,'',{ro:true}):''}<div class="sub">${f.n?'Ref '+fbRef(f)+' · ':''}${ago(f.ts)}</div>${f.reply?`<div class="notice info" style="margin:8px 0 0"><div><b>${esc(f.repBy||'Kalyana Sapadu')}:</b> ${esc(f.reply)}</div></div>`:''}</div>`).join('')}`:''}`;
+  ${myFb.length?`<h2>Your messages</h2>${myFb.map(([id,f])=>`<div class="card"><div class="row"><b class="grow">${(FB_TYPES.find(x=>x[0]===f.type)||[0,f.type])[1]}</b><span class="badge ${f.reply?'':'amber'}">${f.reply?'replied':'sent'}</span></div><div style="font-size:13.5px;margin-top:4px">${esc(f.text||"")}</div>${f.photoKey?photoBox(f.photoKey,'',{ro:true}):''}<div class="sub">${f.n?'Ref '+fbRef(f)+' · ':''}${ago(f.ts)}</div>${f.reply?`<div class="notice info" style="margin:8px 0 0"><div><b>${esc(f.repBy||'Kalyana Sapadu')}:</b> ${esc(f.reply)}</div></div>`:''}</div>`).join('')}`:''}`;
   $('rt_date').onchange = ()=>{ rateDate = $('rt_date').value || todayKey(); rateDraft = {}; renderAgRate(); };
   el.querySelectorAll('.stars').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{ const [key,d] = g.dataset.k.split('|'); rateDraft[key] = rateDraft[key]||{}; rateDraft[key][d] = +b.dataset.v; g.querySelectorAll('button').forEach(x=>x.classList.toggle('on', +x.dataset.v<=+b.dataset.v)); }));
   el.querySelectorAll('.rc').forEach(i=>i.oninput=()=>{ rateDraft[i.dataset.key] = rateDraft[i.dataset.key]||{}; rateDraft[i.dataset.key].comment = i.value; });
