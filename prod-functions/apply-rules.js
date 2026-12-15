@@ -17,7 +17,7 @@ const parse = t => { try { return JSON.parse(t); } catch (e) { return JSON.parse
 /* ---- the prod_* rules ---- */
 const APP = "auth.token.prod === true && (root.child('prod_users').child(auth.uid).exists() || (auth.uid === 'setup' && !root.child('prod_users').exists()))"; /* any logged-in app user (still in the users list) */
 const STAFF = APP + " && auth.token.role !== 'aggregator'";                                                                                          /* staff only — not clients/aggregators */
-const ADMIN = "auth.token.admin === true";
+const ADMIN = "(auth.token.admin === true || auth.token.role === 'opsmanager')"; // Operations Manager has full admin access
 const OPS = "(auth.token.admin === true || auth.token.role === 'opsmanager')"; // Operations Manager = co-admin for daily operations
 const both = (c) => ({ '.read': c, '.write': c });
 const prodRules = () => {

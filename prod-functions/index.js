@@ -132,7 +132,7 @@ exports.onRequirement = onValueCreated(opt('/prod_settings/reqs/{date}/{id}'), a
   const date = ev.params.date, txt = reqTxt(x);
   if (x.approved) { /* sent by a manager: already approved → store issues */
     await send(await tokensFor(v => v.role === 'store'), `✅ Approved requirement — issue the material (${date})`, txt, '', { type: 'req', loud: '1', tab: 'issue', date });
-    await send(await tokensFor(v => v.role === 'admin'), `📝 Requirement ${date}`, txt, '', { type: 'req', tab: 'req', date });
+    await send(await tokensFor(v => (v.role === 'admin' || v.role === 'opsmanager')), `📝 Requirement ${date}`, txt, '', { type: 'req', tab: 'req', date });
     return;
   }
   await send(await tokensFor(v => ['prodmanager', 'opsmanager'].includes(v.role)), `📝 Approve cook requirement (${date})`, txt, '', { type: 'req', loud: '1', tab: 'req', date });
@@ -425,7 +425,7 @@ const PAYCAT = { diesel: '⛽ Diesel', toll: '🛣️ Toll', repair: '🔧 Repai
 const inr = n => '₹' + Number(n || 0).toLocaleString('en-IN');
 exports.onPayCreate = onValueCreated(opt('/prod_pay/{id}'), async ev => {
   const r = ev.data.val() || {}; if (r.status !== 'requested') return;
-  await send(await tokensFor((v, uid) => (r.adm ? v.role === 'admin' : PAYERS.includes(v.role)) && uid !== r.byId), `💸 ${r.urgent ? 'URGENT ' : ''}${r.adm ? 'Needs your approval — ' : ''}Payment request ${inr(r.amt)} — ${PAYCAT[r.cat] || r.cat}`, `${r.by || 'Staff'} · ${r.vendor || ''}${r.vehicle ? ' · ' + r.vehicle : ''}${r.litres ? ' · ' + r.litres + ' L' : ''}. Open Payments to pay.`, '', { type: 'pay', tab: 'pay', loud: '1' });
+  await send(await tokensFor((v, uid) => (r.adm ? (v.role === 'admin' || v.role === 'opsmanager') : PAYERS.includes(v.role)) && uid !== r.byId), `💸 ${r.urgent ? 'URGENT ' : ''}${r.adm ? 'Needs your approval — ' : ''}Payment request ${inr(r.amt)} — ${PAYCAT[r.cat] || r.cat}`, `${r.by || 'Staff'} · ${r.vendor || ''}${r.vehicle ? ' · ' + r.vehicle : ''}${r.litres ? ' · ' + r.litres + ' L' : ''}. Open Payments to pay.`, '', { type: 'pay', tab: 'pay', loud: '1' });
 });
 exports.onPayUpdate = onValueWritten(opt('/prod_pay/{id}'), async ev => {
   const a = ev.data.before.val(), b = ev.data.after.val(); if (!a || !b || a.status === b.status || !b.byId) return;
@@ -439,7 +439,7 @@ exports.payRemind = onSchedule({ schedule: '*/30 6-22 * * *', timeZone: 'Asia/Ko
   if (!due.length) return;
   const tot = due.reduce((s, [, r]) => s + (+r.amt || 0), 0);
   const nA = due.filter(([, r]) => r.adm).length;
-  await send(await tokensFor(v => nA === due.length ? v.role === 'admin' : PAYERS.includes(v.role)), `⏰ ${due.length} payment${due.length > 1 ? 's' : ''} waiting — ${inr(tot)}`, due.slice(0, 3).map(([, r]) => `${PAYCAT[r.cat] || r.cat} ${inr(r.amt)} (${r.by || ''})`).join(', '), '', { type: 'pay', tab: 'pay', loud: '1' });
+  await send(await tokensFor(v => nA === due.length ? (v.role === 'admin' || v.role === 'opsmanager') : PAYERS.includes(v.role)), `⏰ ${due.length} payment${due.length > 1 ? 's' : ''} waiting — ${inr(tot)}`, due.slice(0, 3).map(([, r]) => `${PAYCAT[r.cat] || r.cat} ${inr(r.amt)} (${r.by || ''})`).join(', '), '', { type: 'pay', tab: 'pay', loud: '1' });
   await Promise.all(due.map(([id]) => db.ref('prod_pay/' + id + '/lastRemind').set(now)));
 });
 
@@ -465,7 +465,7 @@ exports.appLogin = onCall({ region: REGION, cors: true, invoker: 'public' }, asy
     throw new HttpsError('permission-denied', 'Wrong username or password');
   }
   if (lk.n) await lockRef.remove();
-  const [id, x] = hit, claims = { prod: true, role: x.role, pay: ['admin', 'prodmanager', 'opsmanager', 'purchase'].includes(x.role), admin: x.role === 'admin' };
+  const [id, x] = hit, claims = { prod: true, role: x.role, pay: ['admin', 'prodmanager', 'opsmanager', 'purchase'].includes(x.role), admin: x.role === 'admin' || x.role === 'opsmanager' };
   const token = await admin.auth().createCustomToken(id, claims);
   const user = Object.assign({ id }, x); delete user.password; delete user.pin;
   return { token, user };

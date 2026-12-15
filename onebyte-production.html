@@ -1243,7 +1243,7 @@ const P = 'prod_'; // all data of this module lives under prod_* in Firebase, se
 
 const ROLES = {
   admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat','roster','cstock','pay','acct','access'] },
-  opsmanager:  { label:'Operations Manager', desc:'Co-admin: everything except users, passwords and access switches',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','reports','trends','masters','attend','shift','cplan','poster','chat','roster','cstock','pay','acct'] },
+  opsmanager:  { label:'Operations Manager', desc:'Full admin access',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat','roster','cstock','pay','acct','access'] },
   prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock','pay'] },
   store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','mplan','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat','cstock','pay'] },
   kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','mplan','cplan','shift','prod','issue','meals','stock','plan','dishes','attend','chat','cstock','pay'] },
@@ -1314,7 +1314,7 @@ const accessOv = (role,key) => { const a = settings && settings.access; return a
 const actionOn = (key, defRoles) => { if (!me) return false; if (isAdm()) return true; const o = accessOv(me.role,key); return o!==null ? o : defRoles.includes(me.role); };
 function can(tab){
   if (!me || !ROLES[me.role]) return false;
-  if (me.role==='admin') return true && (tab==='access' || ROLES.admin.tabs.includes(tab) || tab==='reports' || tab==='trends');
+  if (isAdm()) return true && (tab==='access' || ROLES.admin.tabs.includes(tab) || tab==='reports' || tab==='trends');
   const o = accessOv(me.role, tab);
   if (o!==null) return o;
   if (tab==='reports' || tab==='trends') return !!(me.perms && me.perms.reports) || me.role==='opsmanager';
@@ -1328,8 +1328,8 @@ function tabsFor(){
   });
   return t;
 }
-function isAdmin(){ return me && me.role==='admin'; }
-function isAdm(){ return !!me && (me.role==='admin' || me.role==='opsmanager'); } // Operations Manager = co-admin for daily operations (not users / access / passwords)
+function isAdmin(){ return isAdm(); }
+function isAdm(){ return !!me && (me.role==='admin' || me.role==='opsmanager'); } // Operations Manager has full admin access
 
 /* ============ LOGIN ============ */
 let loginMode = 'staff';
@@ -1410,7 +1410,7 @@ function listenNow(){
     }
   });
   bind('sites',  v=>{ sitesAll = v||{}; sites = {}; Object.entries(sitesAll).forEach(([k,x])=>{ if (x && !x.off) sites[k] = x; }); });
-  if (SECURE && me.role==='admin') db.ref(P+'cred').on('value', x=>{ creds = x.val()||{}; renderAll(); }, ()=>{});
+  if (SECURE && isAdm()) db.ref(P+'cred').on('value', x=>{ creds = x.val()||{}; renderAll(); }, ()=>{});
   bind('aggs',   v=>aggs=v);
   bind('items',  v=>items=v);
   bind('basins', v=>basins=v);
@@ -1501,7 +1501,7 @@ function renderAll(){
   if (can('creq'))     renderCreq();
   if (can('pay'))      renderPay();
   if (can('acct'))     renderAcct();
-  if (me.role==='admin') renderAccess();
+  if (isAdm()) renderAccess();
   if (can('dresc'))    renderDresc();
   try{ drvGate(); }catch(e){}
   if (can('chat'))     { renderChatList(); chatListen(); } else { try{ chatBadge(); }catch(e){} }
@@ -4683,7 +4683,7 @@ function landingStart(){
     if ((_ld.s && _ld.l && _ld.c) || tries>20){ clearInterval(iv); if (!userNav) landingGo(); } }, 400);
 }
 function landingGo(){
-  if (!me || me.role==='admin' || me.role==='aggregator') return;
+  if (!me || isAdm() || me.role==='aggregator') return;
   const t = nextTask(); if (t) openLink(t); userNav = false;
 }
 let hiddenAt = 0;
