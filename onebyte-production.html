@@ -3635,7 +3635,7 @@ const CAP = () => window.Capacitor && window.Capacitor.Plugins || {};
 async function notify(title, body, ref, o){
   const text = (ref ? ref+' · ' : '')+(body||''), link = o && o.link || null;
   toast(title);
-  try{ const LN = CAP().LocalNotifications; if (LN){ await LN.schedule({ notifications:[Object.assign({ id: Math.floor(Math.random()*2000000000), title, body:text, extra:{ref:ref||'', link} }, o&&o.urgent?{channelId:'urgent'}:{})] }); return; } }catch(e){}
+  try{ const LN = CAP().LocalNotifications; if (LN){ await LN.schedule({ notifications:[Object.assign({ id: Math.floor(Math.random()*2000000000), title, body:text, extra:{ref:ref||'', link} }, o&&o.urgent?{channelId:'alerts2'}:{})] }); return; } }catch(e){}
   try{ if (window.Notification && Notification.permission==='granted') new Notification(title, { body:text, tag:ref||undefined }); }catch(e){}
 }
 let pushDone = null, pushState = 'off';
@@ -3647,7 +3647,7 @@ function savePushToken(tok, platform){
 function pushInit(){
   if (!me || pushDone===me.id) return; pushDone = me.id;
   const C = CAP(), PN = C.PushNotifications, LN = C.LocalNotifications;
-  try{ if (LN){ LN.requestPermissions(); if (LN.createChannel) LN.createChannel({ id:'urgent', name:'Urgent kitchen & production alerts', description:'Loud alarm when material is issued or the plan is sent', importance:5, visibility:1, vibration:true, lights:true }); } }catch(e){}
+  try{ if (LN){ LN.requestPermissions(); if (LN.createChannel) LN.createChannel({ id:'alerts2', name:'Urgent kitchen & production alerts', description:'Alerts when material is issued or the plan is sent', importance:4, visibility:1, vibration:true, lights:true }); } }catch(e){}
   if (PN){
     try{
       PN.addListener('registration', t=>savePushToken(t.value,'android'));
@@ -4222,10 +4222,18 @@ function wfEvents(){
 }
 
 /* ---------- loud alarm: siren + vibration + "Got it" screen ---------- */
+/* soft alert chime (default) — gentle two-note bell, short vibration */
+const alertSoft = ()=> !(settings && settings.alertSound==='siren');
+function chimeLevel(lv){
+  const c = audioCtx(); try{ if (navigator.vibrate) navigator.vibrate(lv>=3?[250,120,250]:[200]); }catch(e){}
+  if (!c) return; const vol = Math.min(0.45, 0.18+lv*0.05), t0 = c.currentTime;
+  [[880,0],[660,0.45]].forEach(([fr,off])=>{ const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = fr; g.gain.setValueAtTime(0.0001,t0+off); g.gain.exponentialRampToValueAtTime(vol,t0+off+0.04); g.gain.exponentialRampToValueAtTime(0.0001,t0+off+0.9); o.connect(g); g.connect(c.destination); o.start(t0+off); o.stop(t0+off+0.95); });
+}
 let actx = null, alarmTimer = null, alarmItems = [], alarmStart = 0;
 function audioCtx(){ try{ if (!actx) actx = new (window.AudioContext||window.webkitAudioContext)(); if (actx.state==='suspended') actx.resume(); }catch(e){} return actx; }
 ['click','touchstart','keydown'].forEach(n=>document.addEventListener(n, ()=>audioCtx(), {capture:true, passive:true}));
 function sirenOnce(){
+  if (alertSoft()) return chimeLevel(1);
   const c = audioCtx(); try{ if (navigator.vibrate) navigator.vibrate([700,150,700,150,700,150,700,150,700]); }catch(e){}
   if (!c) return;
   const t0 = c.currentTime, g = c.createGain(); g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(0.95,t0+0.05); g.gain.setValueAtTime(0.95,t0+3.4); g.gain.exponentialRampToValueAtTime(0.0001,t0+3.6);
@@ -4245,7 +4253,7 @@ function alarmPaint(){
 }
 function alarmRing(items){
   alarmItems = items.concat(alarmItems).slice(0,10); alarmPaint(); sirenOnce(); alarmStart = Date.now();
-  if (!alarmTimer) alarmTimer = setInterval(()=>{ if (Date.now()-alarmStart > 90000){ alarmStop(); return; } sirenOnce(); }, 7000);
+  if (!alarmTimer) alarmTimer = setInterval(()=>{ if (Date.now()-alarmStart > 90000){ alarmStop(); return; } sirenOnce(); }, alertSoft()?15000:7000);
 }
 document.addEventListener('visibilitychange', ()=>{ if (!document.hidden && me) { try{ updateBell(); }catch(e){} } });
 
@@ -4427,6 +4435,7 @@ function dlActive(){
 }
 /* escalating siren: louder, faster, longer as the deadline slips */
 function sirenLevel(lv){
+  if (alertSoft()) return chimeLevel(lv);
   const c = audioCtx(); try{ if (navigator.vibrate) navigator.vibrate(Array.from({length:3+lv*2},()=>[500+lv*120,120]).flat()); }catch(e){}
   if (!c) return; const t0 = c.currentTime, len = 1.6+lv*0.7, vol = Math.min(1, 0.35+lv*0.15);
   const g = c.createGain(); g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol,t0+0.05); g.gain.setValueAtTime(vol,t0+len-0.2); g.gain.exponentialRampToValueAtTime(0.0001,t0+len);
@@ -4457,7 +4466,7 @@ function dlTick(){
   const act = dlActive().filter(a=>!(dlSnooze[a.key] > Date.now()));
   if (!act.length){ if (b){ b.classList.remove('show'); b._sig = ''; } return; }
   const lv = Math.max(...act.map(a=>a.level)); dlPaint(act, lv);
-  const gap = Math.max(2500, 9000 - lv*1500);
+  const gap = alertSoft() ? Math.max(12000, 30000 - lv*4000) : Math.max(2500, 9000 - lv*1500);
   if (Date.now()-dlLastRing >= gap){ dlLastRing = Date.now(); sirenLevel(lv); }
 }
 setInterval(()=>{ try{ dlTick(); }catch(e){} }, 1000);
@@ -4475,7 +4484,7 @@ async function dlSchedule(force){
       if (a.done || !a.owner) return;
       for (let i=0;i<8;i++){ const at = a.start + i*3*60000; if (at < now+4000 || at > now+36*3600000) continue;
         let h = 0; const key = a.key+'#'+i; for (let c=0;c<key.length;c++) h = (h*31+key.charCodeAt(c))>>>0; const id = 100000000 + (h % 1800000000);
-        ids.push(id); notes.push({ id, title:(i?'⏰ OVERDUE — ':'⏰ Deadline — ')+a.st.l, body:a.site+' · '+a.meal+' · due '+a.hh+(i?' · open the app and complete it':''), schedule:{ at:new Date(at), allowWhileIdle:true }, channelId:'urgent', extra:{ dl:a.key } }); }
+        ids.push(id); notes.push({ id, title:(i?'⏰ OVERDUE — ':'⏰ Deadline — ')+a.st.l, body:a.site+' · '+a.meal+' · due '+a.hh+(i?' · open the app and complete it':''), schedule:{ at:new Date(at), allowWhileIdle:true }, channelId:'alerts2', extra:{ dl:a.key } }); }
     }));
     if (notes.length) await LN.schedule({ notifications:notes.slice(0,60) });
     store.setItem('prod_dlids_'+me.id, JSON.stringify(ids.slice(0,60)));
@@ -4493,11 +4502,13 @@ function mAlarms(){
     <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="al_on" ${cfg.off?'':'checked'} ${ro} style="width:auto"> Timing alarms are ON</label>
     <label style="margin-top:10px">Start ringing this many minutes BEFORE the time</label>
     <div class="two" style="gap:6px">${DL_STEPS.map(st=>`<div><label style="font-size:11.5px">${st.ic} ${esc(st.l)}</label><input type="number" min="0" max="120" class="al_lead" data-k="${st.k}" value="${dlLead(st)}" ${ro}></div>`).join('')}</div>
+    ${adm?`<label style="font-size:11.5px;margin-top:8px">Alert sound</label><select id="al_sound"><option value="soft" ${alertSoft()?'selected':''}>🔔 Soft chime (quiet, default)</option><option value="siren" ${alertSoft()?'':'selected'}>🚨 Loud siren</option></select>`:''}
     ${adm?'<button class="btn sec save" id="al_testbtn">🔊 Test the alarm on this phone</button>':''}</div>
     ${Object.entries(sites).map(([id,s])=>`<div class="card"><b>${esc(s.name)}</b>
       ${(s.meals||[]).map(m=>`<div style="margin-top:10px"><b>${MEAL_ICON[m]} ${m}</b><div class="two" style="gap:6px;margin-top:4px">${DL_STEPS.map(st=>`<div><label style="font-size:11.5px">${st.ic} ${esc(st.l)} by</label><input type="time" class="al_t" data-s="${id}" data-m="${m}" data-k="${st.k}" value="${esc(dlTime(s,m,st))}" ${ro}></div>`).join('')}</div></div>`).join('') || '<div class="sub">No meals set for this counter.</div>'}</div>`).join('') || '<div class="empty">Add counters first.</div>'}
     ${adm?'<button class="btn save" id="al_save">Save alarm times</button>':''}`;
   if (!adm) return;
+  $('al_sound').onchange = ()=>db.ref(P+'settings/alertSound').set($('al_sound').value).then(()=>toast('Alert sound: '+($('al_sound').value==='soft'?'soft chime':'loud siren')));
   $('al_testbtn').onclick = ()=>{ audioCtx(); sirenLevel(1); setTimeout(()=>sirenLevel(3),2200); setTimeout(()=>sirenLevel(5),5200); toast('Playing level 1 → 3 → 5'); };
   $('al_save').onclick = ()=>{
     const lead = {}; document.querySelectorAll('.al_lead').forEach(i=>{ const v = parseInt(i.value,10); if (isFinite(v) && v>=0) lead[i.dataset.k] = v; });
@@ -4514,7 +4525,7 @@ function mAlarms(){
 async function enableAlerts(){
   const C = CAP(), LN = C.LocalNotifications; let msg = '';
   try{
-    if (LN){ const r = await LN.requestPermissions(); try{ if (LN.createChannel) await LN.createChannel({ id:'urgent', name:'Urgent kitchen & production alerts', description:'Loud alarms', importance:5, visibility:1, vibration:true, lights:true }); }catch(e){}
+    if (LN){ const r = await LN.requestPermissions(); try{ if (LN.createChannel) await LN.createChannel({ id:'alerts2', name:'Urgent kitchen & production alerts', description:'Deadline alerts', importance:4, visibility:1, vibration:true, lights:true }); }catch(e){}
       msg = r && r.display==='granted' ? 'Phone alerts are ON.' : 'Alerts are blocked — open phone Settings → Apps → OneByte Production → Notifications and switch them on.'; dlSchedule(true); }
     else if (window.Notification){ const r = await Notification.requestPermission(); msg = r==='granted' ? 'Alerts are ON.' : 'Alerts are blocked in this browser.'; }
     else msg = 'This device cannot show phone alerts. Install the Android app.';
@@ -5329,11 +5340,11 @@ async function shSchedule(force){
     const ids = [], notes = [], now = Date.now(), cfg = remCfg();
     Object.entries(cfg).forEach(([k,c])=>{ if (!c.on || !c.roles.includes(me.role) || c.kind==='batterCheck') return;
       if (c.kind==='orderAlarm'){ [0,1].forEach(off=>{ const dk = dayKey(off); if (off===0 && !shOrdOpen()) return; const st = new Date(dk+'T'+c.t+':00').getTime(), en = new Date(dk+'T'+(c.until||'23:00')+':00').getTime(), step = Math.max(5,c.every||15)*60000;
-          for (let at=st, i=0; at<=en && i<24; at+=step, i++){ if (at<now+5000) continue; let hsh = 0; const key = k+dk+i; for (let q=0;q<key.length;q++) hsh = (hsh*31+key.charCodeAt(q))>>>0; const id = 300000000 + (hsh%1500000000); ids.push(id); notes.push({ id, title:c.title, body:c.text, schedule:{ at:new Date(at), allowWhileIdle:true }, channelId:'urgent', extra:{ rem:k } }); } }); return; }
+          for (let at=st, i=0; at<=en && i<24; at+=step, i++){ if (at<now+5000) continue; let hsh = 0; const key = k+dk+i; for (let q=0;q<key.length;q++) hsh = (hsh*31+key.charCodeAt(q))>>>0; const id = 300000000 + (hsh%1500000000); ids.push(id); notes.push({ id, title:c.title, body:c.text, schedule:{ at:new Date(at), allowWhileIdle:true }, channelId:'alerts2', extra:{ rem:k } }); } }); return; }
       [0,1].forEach(off=>{ const dk = dayKey(off), at = new Date(dk+'T'+c.t+':00').getTime(); if (at<now+5000) return;
         if (c.kind==='batterAsk'){ const sid = me.siteId; if (sid && sid!=='all' && shBatter(dayKey(off+1), sid)) return; }
         let hsh = 0; const key = k+dk; for (let i=0;i<key.length;i++) hsh = (hsh*31+key.charCodeAt(i))>>>0; const id = 300000000 + (hsh%1500000000); ids.push(id);
-        notes.push({ id, title:c.title, body:c.text, schedule:{ at:new Date(at), allowWhileIdle:true }, channelId:'urgent', extra:{ rem:k } }); }); });
+        notes.push({ id, title:c.title, body:c.text, schedule:{ at:new Date(at), allowWhileIdle:true }, channelId:'alerts2', extra:{ rem:k } }); }); });
     if (notes.length) await LN.schedule({ notifications:notes.slice(0,60) }); store.setItem('prod_shids_'+me.id, JSON.stringify(ids));
   }catch(e){}
 }
