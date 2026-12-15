@@ -18,6 +18,7 @@ const parse = t => { try { return JSON.parse(t); } catch (e) { return JSON.parse
 const APP = "auth.token.prod === true && (root.child('prod_users').child(auth.uid).exists() || (auth.uid === 'setup' && !root.child('prod_users').exists()))"; /* any logged-in app user (still in the users list) */
 const STAFF = APP + " && auth.token.role !== 'aggregator'";                                                                                          /* staff only — not clients/aggregators */
 const ADMIN = "auth.token.admin === true";
+const OPS = "(auth.token.admin === true || auth.token.role === 'opsmanager')"; // Operations Manager = co-admin for daily operations
 const both = (c) => ({ '.read': c, '.write': c });
 const prodRules = () => {
   const r = {};
@@ -36,12 +37,12 @@ const prodRules = () => {
   r.prod_pay = { '.read': STAFF, '.indexOn': ['ts'], $id: { '.write': STAFF + ' && ('
     + "(!data.exists() && newData.child('byId').val() === auth.uid && newData.child('status').val() === 'requested')"
     + " || (data.exists() && newData.exists() && data.child('byId').val() === auth.uid && newData.child('amt').val() === data.child('amt').val() && (newData.child('status').val() === data.child('status').val() || newData.child('status').val() === 'cancelled') && newData.child('paid').exists() === data.child('paid').exists())"
-    + ' || (auth.token.pay === true && (!' + closing + ' || ' + ADMIN + ' || ' + notAdminOnly + '))'
+    + ' || (auth.token.pay === true && (!' + closing + ' || ' + OPS + ' || ' + notAdminOnly + '))'
     + ')' } };
   r.prod_payimg = { '.read': STAFF, $k: { '.write': STAFF + ' && (!data.exists() || auth.token.pay === true)' } };
-  const ACCT = '(' + APP + " && (auth.token.admin === true || auth.token.role === 'purchase' || root.child('prod_settings/access/' + auth.token.role + '/acct').val() === true))";
-  r.prod_acct = { '.read': ACCT, '.indexOn': ['date'], $id: { '.write': ACCT + ' && (' + ADMIN + " || (!data.exists() && newData.child('byId').val() === auth.uid))" } };
-  r.prod_acctimg = { '.read': ACCT, $k: { '.write': ACCT + ' && (' + ADMIN + ' || !data.exists())' } };
+  const ACCT = '(' + APP + " && (auth.token.admin === true || auth.token.role === 'opsmanager' || auth.token.role === 'purchase' || root.child('prod_settings/access/' + auth.token.role + '/acct').val() === true))";
+  r.prod_acct = { '.read': ACCT, '.indexOn': ['date'], $id: { '.write': ACCT + ' && (' + OPS + " || (!data.exists() && newData.child('byId').val() === auth.uid))" } };
+  r.prod_acctimg = { '.read': ACCT, $k: { '.write': ACCT + ' && (' + OPS + ' || !data.exists())' } };
   return r;
 };
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');

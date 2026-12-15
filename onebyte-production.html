@@ -1243,7 +1243,7 @@ const P = 'prod_'; // all data of this module lives under prod_* in Firebase, se
 
 const ROLES = {
   admin:       { label:'Admin',              desc:'Everything, all counters', tabs:['home','mplan','prod','req','issue','plan','stock','purchase','meals','dishes','client','reports','trends','masters','users','attend','shift','cplan','poster','chat','roster','cstock','pay','acct','access'] },
-  opsmanager:  { label:'Operations Manager', desc:'Meal plan, approvals, production & dispatch',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock','pay'] },
+  opsmanager:  { label:'Operations Manager', desc:'Co-admin: everything except users, passwords and access switches',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','reports','trends','masters','attend','shift','cplan','poster','chat','roster','cstock','pay','acct'] },
   prodmanager: { label:'Production Manager', desc:'Meal plan, approvals, stock, QC',  tabs:['home','mplan','prod','req','plan','issue','meals','stock','purchase','dishes','client','masters','attend','shift','cplan','poster','chat','roster','cstock','pay'] },
   store:       { label:'Store Keeper',       desc:'Purchase, kitchen issue & stock', tabs:['home','mplan','cplan','req','issue','stock','purchase','prod','plan','attend','shift','chat','cstock','pay'] },
   kitchen:     { label:'Kitchen',            desc:'Production, cooking & dishes',         tabs:['home','mplan','cplan','shift','prod','issue','meals','stock','plan','dishes','attend','chat','cstock','pay'] },
@@ -1311,13 +1311,13 @@ let stockFilter = 'all', stockSearch = '', skippedRender = false, stockMode = 'a
 const _ld = {};
 
 const accessOv = (role,key) => { const a = settings && settings.access; return a && a[role] && typeof a[role][key]==='boolean' ? a[role][key] : null; };
-const actionOn = (key, defRoles) => { if (!me) return false; if (me.role==='admin') return true; const o = accessOv(me.role,key); return o!==null ? o : defRoles.includes(me.role); };
+const actionOn = (key, defRoles) => { if (!me) return false; if (isAdm()) return true; const o = accessOv(me.role,key); return o!==null ? o : defRoles.includes(me.role); };
 function can(tab){
   if (!me || !ROLES[me.role]) return false;
   if (me.role==='admin') return true && (tab==='access' || ROLES.admin.tabs.includes(tab) || tab==='reports' || tab==='trends');
   const o = accessOv(me.role, tab);
   if (o!==null) return o;
-  if (tab==='reports' || tab==='trends') return !!(me.perms && me.perms.reports);
+  if (tab==='reports' || tab==='trends') return !!(me.perms && me.perms.reports) || me.role==='opsmanager';
   return ROLES[me.role].tabs.includes(tab);
 }
 function tabsFor(){
@@ -1329,6 +1329,7 @@ function tabsFor(){
   return t;
 }
 function isAdmin(){ return me && me.role==='admin'; }
+function isAdm(){ return !!me && (me.role==='admin' || me.role==='opsmanager'); } // Operations Manager = co-admin for daily operations (not users / access / passwords)
 
 /* ============ LOGIN ============ */
 let loginMode = 'staff';
@@ -1950,7 +1951,7 @@ function stepHead(n, title, ts, extra){
 }
 function renderSession(el){
   renderSession0(el);
-  if (me && me.role==='admin' && openSid){
+  if (me && isAdm() && openSid){
     const sid = openSid, [d,siteId,meal] = sid.split('_'), sk = (sessions[sid]||{}).skip, box = document.createElement('div'); box.className = 'card';
     box.innerHTML = sk ? `<b>🚫 Not needed today</b><div class="sub">Cancelled by ${esc(sk.by||'admin')} · ${hm(sk.ts)}. No alarms or reminders for this meal.</div><button class="btn sec" id="skUndo" style="margin-top:8px">↩ Needed after all — bring it back</button>`
       : `<b>Not needed today?</b><div class="sub">Admin only. Cancels this meal for the day — its alarms and reminders stop.</div><button class="btn danger" id="skSet" style="margin-top:8px">🚫 Not needed today</button>`;
@@ -1969,7 +1970,7 @@ function renderSession0(el){
   const foods = Object.entries(items).filter(([,i])=>i.type==='food' && i.active!==false).sort((a,b)=>a[1].name.localeCompare(b[1].name));
   const sItems = Object.entries(s.items||{});
   const dishIds = [...new Set([...Object.keys(s.items||{}), ...Object.keys(s.weights||{})])];
-  const adm = me.role==='admin';
+  const adm = isAdm();
   const lock = (k, ts) => ts && adm ? ` <a href="#" data-reset="${k}" style="font-size:11px;color:var(--red)">reset</a>` : '';
   const btn = (id,label,step,cls) => canStep(step) ? `<button class="btn ${cls||''} save" id="${id}">${label}</button>` : `<div class="sub" style="margin-top:8px">Needs: ${STEP_ROLES[step].filter(r=>r!=='admin').map(r=>ROLES[r].label).join(' / ')}</div>`;
   const qcBlock = (key, title, n, minTemp, roleStep) => {
@@ -2019,7 +2020,7 @@ function renderSession0(el){
       <label>🛣️ Meter (odometer) reading at START — km</label><input id="odoS" type="number" inputmode="decimal" step="any" placeholder="e.g. 45210" value="${s.odo&&s.odo.start!=null?s.odo.start:''}">
       ${photoBox(sid+'_odoS','Meter photo (start)')}
       <button class="btn sec save" id="btnOdoS">✅ Submit start meter reading${s.odo&&s.odo.start!=null?' (saved: '+fmt(s.odo.start)+' km)':''}</button>
-      ${loaded&&loaded.ts?`<button class="btn save" id="btnDepart">🚚 Start trip (departed)</button>`:(me.role==='admin'?`<div class="sub" style="margin-top:8px">Food loading was not recorded. As admin you can still start the trip.</div><button class="btn save" id="btnDepart">🚚 Start trip (departed) — admin</button>`:'<div class="sub" style="margin-top:8px">Mark the food loaded first.</div>')}`:''}
+      ${loaded&&loaded.ts?`<button class="btn save" id="btnDepart">🚚 Start trip (departed)</button>`:(isAdm()?`<div class="sub" style="margin-top:8px">Food loading was not recorded. As admin you can still start the trip.</div><button class="btn save" id="btnDepart">🚚 Start trip (departed) — admin</button>`:'<div class="sub" style="margin-top:8px">Mark the food loaded first.</div>')}`:''}
     ${dep&&dep.ts&&!(arr&&arr.ts)?`
       ${s.trackLast?`<div class="sub" style="margin-top:6px">Last position ${hm(s.trackLast.ts)}${s.trackLast.bg?' (background GPS)':''} · <a href="https://maps.google.com/?q=${s.trackLast.lat},${s.trackLast.lng}" target="_blank">open map</a></div>
       <iframe title="Vehicle position" loading="lazy" style="width:100%;height:190px;border:0;border-radius:10px;margin-top:6px" src="https://www.openstreetmap.org/export/embed.html?bbox=${s.trackLast.lng-0.012},${s.trackLast.lat-0.008},${s.trackLast.lng+0.012},${s.trackLast.lat+0.008}&layer=mapnik&marker=${s.trackLast.lat},${s.trackLast.lng}"></iframe>`:''}
@@ -2641,7 +2642,7 @@ function renderMasters(){
   const el = $('p-masters');
   if (el.querySelector('input:focus, select:focus')) return;
   el.innerHTML = `
-    <div class="chips">${[['items','Items'],['recipes','Recipes'],['sites','Companies'],...(me.role==='admin'?[['aggs','🏢 Aggregators']]:[]),['basins','Basins'],['contacts','Contacts'],...(me.role==='admin'?[['attset','🕒 Attendance']]:[]),['shiftl','🧾 Shift lists'],['rems','🔔 Reminders'],['alarms','⏰ Alarms'],['settings','Settings']].map(([k,l])=>`<div class="chip ${mTab===k?'active':''}" data-m="${k}">${l}</div>`).join('')}</div>
+    <div class="chips">${[['items','Items'],['recipes','Recipes'],['sites','Companies'],...(isAdm()?[['aggs','🏢 Aggregators']]:[]),['basins','Basins'],['contacts','Contacts'],...(isAdm()?[['attset','🕒 Attendance']]:[]),['shiftl','🧾 Shift lists'],['rems','🔔 Reminders'],['alarms','⏰ Alarms'],['settings','Settings']].map(([k,l])=>`<div class="chip ${mTab===k?'active':''}" data-m="${k}">${l}</div>`).join('')}</div>
     <div id="mBody"></div>`;
   el.querySelectorAll('[data-m]').forEach(c=>c.onclick=()=>{ mTab=c.dataset.m; renderMasters(); });
   if (mTab==='items') mItems(); else if (mTab==='sites') mSites(); else if (mTab==='aggs') mAggs(); else if (mTab==='basins') mBasins(); else if (mTab==='recipes') mRecipes(); else if (mTab==='contacts') mContacts(); else if (mTab==='alarms') mAlarms(); else if (mTab==='shiftl') mShiftLists(); else if (mTab==='rems') mReminders(); else if (mTab==='attset') mAttSet(); else mSettings();
@@ -2698,10 +2699,10 @@ function itemForm(id){
 }
 
 function mSites(){
-  const rows = Object.entries(me.role==='admin' ? sitesAll : sites);
+  const rows = Object.entries(isAdm() ? sitesAll : sites);
   $('mBody').innerHTML = `<button class="btn save" id="addSite" style="margin:0 0 12px">+ Add company</button><div id="mf"></div>` +
     (rows.length ? rows.map(([id,s])=>`<div class="card">${logoImg(s,30)}<b>${esc(s.name)}</b><div class="sub">${aggOf(s)?esc(aggOf(s).name)+' · ':''}${esc(s.location||'')}${s.location?' · ':''}Meals: ${(s.meals||[]).map(esc).join(', ')||'—'}${s.company?' · '+esc(s.company):''}</div>
-      <div class="actions"><button data-e="${id}">Edit</button>${me.role==='admin'?(s.off?`<button data-rs="${id}">↩ Restore</button>`:`<button class="danger" data-rm="${id}">🗑 Remove</button>`):''}</div>${s.off?'<div class="sub" style="color:var(--bad)">Removed — hidden everywhere in the app</div>':''}</div>`).join('') : '<div class="empty">No companies yet. Add them under an aggregator (Masters → Aggregators).</div>');
+      <div class="actions"><button data-e="${id}">Edit</button>${isAdm()?(s.off?`<button data-rs="${id}">↩ Restore</button>`:`<button class="danger" data-rm="${id}">🗑 Remove</button>`):''}</div>${s.off?'<div class="sub" style="color:var(--bad)">Removed — hidden everywhere in the app</div>':''}</div>`).join('') : '<div class="empty">No companies yet. Add them under an aggregator (Masters → Aggregators).</div>');
   $('addSite').onclick = ()=>siteForm(null);
   $('mBody').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>siteForm(b.dataset.e));
   $('mBody').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ const id = b.dataset.rm, nm = (sitesAll[id]||{}).name||id; if (!confirm('Remove '+nm+' from the app?\n\nIt disappears from Home, Meal plan, Production, Reports and every list. Past records are kept and you can restore it any time from Masters → Companies.')) return; db.ref(P+'sites/'+id).update({ off:true, offAt:Date.now(), offBy:me.name }).then(()=>{ toast(nm+' removed'); mSites(); }); });
@@ -2926,7 +2927,7 @@ const ownerPhone = () => (settings.waNumber || OWNER_PHONE_DEFAULT).replace(/\D/
 const telHref = p => 'tel:' + String(p||'').replace(/[^\d+]/g,'');
 const waHref = (p,t) => 'https://wa.me/' + (String(p||'').replace(/\D/g,'').length===10 ? '91' : '') + String(p||'').replace(/\D/g,'') + (t?'?text='+encodeURIComponent(t):'');
 const isAgg = () => me && me.role==='aggregator';
-const isStaffClient = () => me && (me.role==='admin' || isPMrole(me.role) || me.role==='supervisor');
+const isStaffClient = () => me && (isAdm() || isPMrole(me.role) || me.role==='supervisor');
 const ago = ts => { const m = Math.round((Date.now()-ts)/60000); return m<1?'just now': m<60? m+' min ago' : m<1440? Math.floor(m/60)+' h ago' : Math.floor(m/1440)+' d ago'; };
 const dayShort = k => { const d = new Date(k+'T00:00:00'); return d.toLocaleDateString(LOC(), {weekday:'short', day:'numeric'}); };
 const ownDay = n => { const o=[]; for(let i=n-1;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); o.push(keyOf(d)); } return o; };
@@ -3608,7 +3609,7 @@ function phView(ctx, pid){
   const list = Object.entries(PH[ctx]||{}).sort((a,b)=>a[1].ts-b[1].ts); if (!list.length) return;
   let i = Math.max(0, list.findIndex(([id])=>id===pid));
   let v = document.getElementById('phView'); if (!v){ v = document.createElement('div'); v.id = 'phView'; document.body.appendChild(v); }
-  const draw = ()=>{ const [id,p] = list[i]; const mine = me && (p.byId===me.id || me.role==='admin');
+  const draw = ()=>{ const [id,p] = list[i]; const mine = me && (p.byId===me.id || isAdm());
     v.innerHTML = `<div class="phv-top"><span>${i+1} / ${list.length}</span><button id="phvX" aria-label="Close">✕</button></div><img src="${p.data}" alt=""><div class="phv-bot"><div>${esc(p.by||'')} · ${new Date(p.ts||0).toLocaleString()}</div><div class="phv-act">${list.length>1?'<button id="phvP">‹</button><button id="phvN">›</button>':''}${mine?'<button id="phvD" class="del">🗑 Delete</button>':''}</div></div>`;
     $('phvX').onclick = ()=>v.classList.remove('show');
     if ($('phvP')){ $('phvP').onclick = ()=>{ i = (i-1+list.length)%list.length; draw(); }; $('phvN').onclick = ()=>{ i = (i+1)%list.length; draw(); }; }
@@ -4320,9 +4321,9 @@ function renderReq(){
       <button class="btn sec" id="rq_add" style="margin-top:8px;width:100%;padding:10px">+ Add another item</button>
       <label>Note (optional)</label><input id="rq_note" value="${esc(reqNote)}" placeholder="e.g. need extra onion for biryani">
       <button class="btn save" id="rq_send">📨 Send requirement</button>
-      <div class="sub" style="margin-top:4px">${isPMrole(me.role)||me.role==='admin'?'Sent by you — approved automatically.':'The Production / Operations Manager approves it, then the Store Keeper issues the material.'}</div></div>` : ''}
+      <div class="sub" style="margin-top:4px">${isPMrole(me.role)||isAdm()?'Sent by you — approved automatically.':'The Production / Operations Manager approves it, then the Store Keeper issues the material.'}</div></div>` : ''}
     <div class="row" style="margin:10px 0"><button class="btn sec" id="rqPrev" style="padding:9px 14px">‹</button><input type="date" id="rqPick" value="${reqView}" style="text-align:center"><button class="btn sec" id="rqNext" style="padding:9px 14px">›</button></div>
-    ${list.length ? list.map(x=>{ const ln = Object.entries(x.items||{}), [stt,col] = reqStatus(x); return `<div class="card" id="rq_${x.id}"><div class="row"><div class="grow"><b>${esc(x.by||'Cook')}</b> <span class="badge ${col==='green'?'':col}" style="${col==='green'?'background:var(--ok-soft);color:var(--green)':col==='red'?'background:#fde4e1;color:#b3261e':''}">${stt}</span><div class="sub">${new Date(x.ts||0).toLocaleTimeString(LOC(), {hour:'2-digit',minute:'2-digit'})} · for ${esc(x.for||reqView)} · <b>${esc(reqForLabel(x.forMeal))}</b></div></div>${(me.role==='admin'||x.byId===me.id)&&!x.issuedTs?`<button class="btn danger" data-rqdel="${x.id}" style="padding:7px 10px;font-size:12px">Delete</button>`:''}</div>
+    ${list.length ? list.map(x=>{ const ln = Object.entries(x.items||{}), [stt,col] = reqStatus(x); return `<div class="card" id="rq_${x.id}"><div class="row"><div class="grow"><b>${esc(x.by||'Cook')}</b> <span class="badge ${col==='green'?'':col}" style="${col==='green'?'background:var(--ok-soft);color:var(--green)':col==='red'?'background:#fde4e1;color:#b3261e':''}">${stt}</span><div class="sub">${new Date(x.ts||0).toLocaleTimeString(LOC(), {hour:'2-digit',minute:'2-digit'})} · for ${esc(x.for||reqView)} · <b>${esc(reqForLabel(x.forMeal))}</b></div></div>${(isAdm()||x.byId===me.id)&&!x.issuedTs?`<button class="btn danger" data-rqdel="${x.id}" style="padding:7px 10px;font-size:12px">Delete</button>`:''}</div>
       ${x.photoKey?photoBox(x.photoKey,'',{ro:true}):''}
       ${ln.length?`<div style="margin-top:6px">${ln.map(([id,q])=>{ const it = items[id]||{name:'(deleted)',unit:''}; return `<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line)"><div class="grow">${esc(it.name)}</div><b>${fmt(q)} ${esc(it.unit)}</b><span class="sub" style="margin:0 0 0 8px;min-width:70px;text-align:right">stock ${fmt(Math.round(stockOf(id)*100)/100)}</span></div>`; }).join('')}</div>`:''}
       ${x.note?`<div class="sub" style="margin-top:6px">📝 ${esc(x.note)}</div>`:''}
@@ -4450,7 +4451,7 @@ function dlPaint(list, lv){
   if (b._sig === sig) return; b._sig = sig;
   b.innerHTML = `<div class="ab-card dl"><div class="ab-ic">⏰</div><h3>${list.some(a=>a.over>0)?'OVERDUE — act now':'Deadline coming up'}</h3><div class="sub" style="text-align:center;margin-bottom:6px">This alarm keeps ringing, louder every few minutes, until the step is done in the app.</div>
     ${list.slice(0,4).map(a=>`<div class="ab-row"><b>${a.st.ic} ${esc(a.st.l)}</b><div>${esc(a.site)} · ${esc(a.meal)} · due <b>${esc(a.hh)}</b> — ${a.over>0?'<span style="color:#b3261e;font-weight:800">'+a.over+' min overdue</span>':'in '+Math.max(0,-a.over)+' min'}${a.esc?' <i>(escalated to you)</i>':''}</div>
-      <div class="row" style="margin-top:6px;gap:6px"><button class="btn save" data-dlgo="${list.indexOf(a)}" style="padding:9px 14px;font-size:14px;flex:1">➜ Fix this now</button>${me.role==='admin'?`<button class="btn sec" data-dlskip="${list.indexOf(a)}" style="padding:9px 12px;font-size:13px">🚫 Not needed</button>`:''}</div></div>`).join('')}
+      <div class="row" style="margin-top:6px;gap:6px"><button class="btn save" data-dlgo="${list.indexOf(a)}" style="padding:9px 14px;font-size:14px;flex:1">➜ Fix this now</button>${isAdm()?`<button class="btn sec" data-dlskip="${list.indexOf(a)}" style="padding:9px 12px;font-size:13px">🚫 Not needed</button>`:''}</div></div>`).join('')}
     ${list.length>4?`<div class="sub">+${list.length-4} more</div>`:''}
     <div class="two" style="margin-top:12px"><button class="btn" id="dlOpen">Do it now</button><button class="btn sec" id="dlSnz">Snooze 2 min</button></div></div>`;
   b.classList.add('show');
@@ -4495,7 +4496,7 @@ document.addEventListener('visibilitychange', ()=>{ try{ dlSchedule(true); }catc
 
 /* ---------- admin: Masters → Alarms ---------- */
 function mAlarms(){
-  const adm = me.role==='admin', ro = adm ? '' : 'disabled', cfg = dlCfg();
+  const adm = isAdm(), ro = adm ? '' : 'disabled', cfg = dlCfg();
   $('mBody').innerHTML = `<div class="card"><b>⏰ Production timing alarms</b>
     <div class="sub">Set the time each step must be finished. The responsible person's phone rings loudly — louder every few minutes — starting a little before the time, and keeps ringing until they complete that step in the app. If it is 10 minutes late, the Production Manager and Admin ring too.</div>
     ${adm?'':'<div class="notice note" style="margin:8px 0">Only Admin can change these times.</div>'}
@@ -4798,7 +4799,7 @@ function seedAggs(){
 let attendance = {}, attTab = 'me', attDate = todayKey(), attMonth = todayKey().slice(0,7), attTrk = null, attNative = null, attPrompted = false, attStaleDone = false, attBusy = false;
 const attT = ts => ts ? new Date(ts).toLocaleTimeString(LOC(), {hour:'2-digit', minute:'2-digit'}) : '—';
 const attHrs = m => { m = Math.max(0, Math.round(m)); return Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'; };
-const attIsMgr = () => me && (me.role==='admin' || isPMrole(me.role));
+const attIsMgr = () => me && (isAdm() || isPMrole(me.role));
 const attStaff = () => Object.entries(users).filter(([,u])=>ROLES[u.role] && u.role!=='aggregator').sort((a,b)=>(a[1].name||'').localeCompare(b[1].name||''));
 const attRec = (d,uid) => ((attendance||{})[d]||{})[uid] || null;
 const ATT_DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -4970,7 +4971,7 @@ function attTeamHtml(){
       return `<div class="card"><div class="row"><div class="grow"><b>${esc(x.u.name||x.u.username)}</b><div class="sub">${esc((ROLES[x.u.role]||{}).label||x.u.role)}${x.u.siteId&&x.u.siteId!=='all'&&sites[x.u.siteId]?' · '+esc(sites[x.u.siteId].name):''}</div></div><b style="color:${c}">${l}</b></div>
       ${x.rec&&attSegs(x.rec).length?`<div class="sub" style="margin-top:4px">${attSegs(x.rec).map(s=>attT(s.i)+'–'+(s.o?attT(s.o):'…')).join(' · ')} · <b>${attHrs(attMins(x.rec,d))}</b> ${attFlags(x.rec,d)}</div>`:''}
       ${x.kind==='in'&&last?`<div class="sub">📡 <a href="${attMap(last)}" target="_blank">Live location</a> · ping ${ping<1?'just now':ping+' min ago'}${ping>10?' ⚠ no recent signal':''}</div>`:''}
-      ${x.rec&&attSegs(x.rec).some(s=>s.via)?`<button class="btn sec" data-attphoto="${x.uid}" style="padding:8px;margin-top:8px;width:100%">📷 Punch photos</button>`:''}<div class="two" style="margin-top:8px">${x.rec&&attSegs(x.rec).length?`<button class="btn sec" data-attrack="${x.uid}" style="padding:8px">🗺️ Route</button>`:'<span></span>'}${me.role==='admin'?`<button class="btn sec" data-atedit="${x.uid}" style="padding:8px">✏️ Correct</button>`:'<span></span>'}</div></div>`; }).join('') || '<div class="empty">No staff logins yet.</div>'}`;
+      ${x.rec&&attSegs(x.rec).some(s=>s.via)?`<button class="btn sec" data-attphoto="${x.uid}" style="padding:8px;margin-top:8px;width:100%">📷 Punch photos</button>`:''}<div class="two" style="margin-top:8px">${x.rec&&attSegs(x.rec).length?`<button class="btn sec" data-attrack="${x.uid}" style="padding:8px">🗺️ Route</button>`:'<span></span>'}${isAdm()?`<button class="btn sec" data-atedit="${x.uid}" style="padding:8px">✏️ Correct</button>`:'<span></span>'}</div></div>`; }).join('') || '<div class="empty">No staff logins yet.</div>'}`;
 }
 function attMonthData(){
   const ym = attMonth, days = Object.keys(attendance).filter(k=>k.startsWith(ym)).sort();
@@ -5311,7 +5312,7 @@ function shAction(a, d, tm, sid, r, dr){
 }
 /* ---- Masters: shift lists + reminders ---- */
 function mShiftLists(){ /* lists: items, tools, fridge, dosa */
-  const adm = me.role==='admin', ro = adm?'':'disabled';
+  const adm = isAdm(), ro = adm?'':'disabled';
   const sec = (key, title, list, hasSite) => `<div class="card"><b>${title}</b>${list.map(x=>`<div class="row" style="gap:6px;margin-top:6px"><input class="ml_n" data-k="${key}" data-id="${x.id}" value="${esc(x.name)}" ${ro}>${hasSite?`<select class="ml_s" data-k="${key}" data-id="${x.id}" ${ro} style="width:130px"><option value="">All counters</option>${Object.entries(sites).map(([k,s])=>`<option value="${k}" ${x.site===k?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`:''}<button class="btn danger ml_rm" data-k="${key}" data-id="${x.id}" ${ro} style="padding:8px 10px">✕</button></div>`).join('')}<button class="btn sec ml_add" data-k="${key}" ${ro} style="margin-top:8px">+ Add</button></div>`;
   $('mBody').innerHTML = `${adm?'':'<div class="notice note" style="margin:0 0 8px">Only Admin can change these lists.</div>'}<div class="sub" style="margin-bottom:8px">Checklists counter staff see during their shift. Changes apply from the next screen refresh.</div>
     ${sec('shiftItems','📦 Items preloaded from production (check on receipt)', shItems(null).length?shList('shiftItems',SHIFT_ITEMS_DEF,'i'):[], true)}${sec('shiftOrder','🛒 Evening order items (kitchen)', shOrd(), false)}${sec('shiftDosa','🥞 Dosa master — raw materials to pick from kitchen', shDosa(), false)}${sec('shiftTools','🥄 Spoons, ladles & tools', shTools(), false)}${sec('shiftFridge','🧊 Kept in fridge for dinner', shFridge(), false)}<button class="btn save" id="ml_save" ${ro}>Save lists</button>`;
@@ -5324,7 +5325,7 @@ function mShiftLists(){ /* lists: items, tools, fridge, dosa */
   const sv = $('ml_save'); if (sv) sv.onclick = ()=>{ grab(); const up = {}; Object.entries(model).forEach(([k,l])=>{ const o = {}; l.filter(x=>x.name.trim()).forEach(x=>o[x.id] = { name:x.name.trim(), site:x.site||'' }); up[k] = Object.keys(o).length ? o : null; }); db.ref(P+'settings').update(up).then(()=>toast('Lists saved')); };
 }
 function mReminders(){
-  const adm = me.role==='admin', ro = adm?'':'disabled', cfg = remCfg();
+  const adm = isAdm(), ro = adm?'':'disabled', cfg = remCfg();
   $('mBody').innerHTML = `<div class="card"><b>🔔 Daily reminders</b><div class="sub">Sent as phone alerts at these times. The batter reminder asks every counter to enter tomorrow's quantity; at the 6 PM time the kitchen gets the list and supervisors see which counters have not entered it.</div>${adm?'':'<div class="notice note" style="margin:8px 0">Only Admin can change these.</div>'}
     ${Object.entries(cfg).map(([k,c])=>`<div class="card" style="margin-top:8px"><label class="row" style="gap:8px"><input type="checkbox" class="rm_on" data-k="${k}" ${c.on?'checked':''} ${ro} style="width:auto"><b class="grow">${esc(REM_NAMES[k]||k)}</b><input type="time" class="rm_t" data-k="${k}" value="${esc(c.t)}" ${ro} style="width:120px"></label>${c.every?`<div class="row" style="gap:6px;margin-top:6px"><span class="sub" style="margin:0">Repeat every</span><input type="number" min="5" class="rm_e" data-k="${k}" value="${c.every}" ${ro} style="width:70px"><span class="sub" style="margin:0">min until</span><input type="time" class="rm_u" data-k="${k}" value="${esc(c.until||'23:00')}" ${ro} style="width:110px"></div>`:''}<input class="rm_x" data-k="${k}" value="${esc(c.text)}" ${ro} style="margin-top:6px"><div class="sub">To: ${c.roles.map(r=>esc((ROLES[r]||{}).label||r)).join(', ')}</div></div>`).join('')}
     <button class="btn save" id="rm_save" ${ro}>Save reminders</button></div>`;
@@ -5579,7 +5580,7 @@ const PAYERS = ['admin','prodmanager','opsmanager','purchase'];
 const PAY_ADMIN_CATS = ['advance','salary'], PAY_STAFF_CATS = ['advance','salary'], PAY_BILL_CATS = ['diesel','vendor','repair','veg','grocery','gas','meat'];
 const payLimit = () => settings.payLimit!=null && settings.payLimit!=='' ? (+settings.payLimit||0) : 5000;
 const payNeedsAdmin = (cat, amt) => PAY_ADMIN_CATS.includes(cat) || (payLimit()>0 && amt>payLimit());
-const payCanAct = r => isPayer() && (!r.adm || me.role==='admin');
+const payCanAct = r => isPayer() && (!r.adm || isAdm());
 const isPayer = () => actionOn('x_pay', PAYERS);
 const payCat = k => PAY_CATS.find(c=>c[0]===k) || PAY_CATS[PAY_CATS.length-1];
 const rupee = n => '₹'+(Math.round((+n||0)*100)/100).toLocaleString('en-IN');
@@ -5693,7 +5694,7 @@ function renderPay(){
     return `<div class="card tap" data-pay="${id}" style="border-left:4px solid ${r.urgent&&r.status==='requested'?'#b3261e':st[1]}"><div class="row"><b class="grow">${c[1]} ${esc(c[2])} · ${esc(r.vendor||'')}</b><b>${rupee(r.status==='paid'&&r.paid&&r.paid.amt!=null?r.paid.amt:r.amt)}</b></div>
       <div class="sub">${esc(r.by||'')}${r.vehicle?' · '+esc(r.vehicle)+(r.litres?' · '+r.litres+' L':''):''} · ${payAgo(r.ts)}${r.hasQr?' · 📷 QR':''}</div>
       <div class="sub" style="color:${late?'#b3261e':st[1]};font-weight:700">${r.urgent&&r.status==='requested'?'🔴 URGENT · ':''}${r.adm&&r.status==='requested'?'🔒 Admin approval · ':''}${st[0]}${r.status==='paid'&&PAY_BILL_CATS.includes(r.cat)&&!r.hasBill&&!r.billAdded?' · 🧾 bill missing':''}${late?' · waiting '+Math.round((Date.now()-r.ts)/60000)+' min':''}${r.status==='paid'&&r.paid?' · '+esc(r.paid.by||'')+' · '+esc(r.paid.mode||''):''}</div></div>`; };
-  let h = `<h2>💸 Payments</h2><button class="btn save" id="py_new">➕ New payment request</button>${me.role==='admin'?`<div class="card" style="margin-top:8px"><div class="row"><span class="grow">🔒 Admin approval needed above</span><span>₹<input id="py_lim" type="number" inputmode="decimal" min="0" step="any" value="${payLimit()}" style="width:90px"></span></div><div class="sub">Requests above this amount — and all salary / staff advances — only you can pay. Set 0 for no limit.</div></div>`:''}
+  let h = `<h2>💸 Payments</h2><button class="btn save" id="py_new">➕ New payment request</button>${isAdm()?`<div class="card" style="margin-top:8px"><div class="row"><span class="grow">🔒 Admin approval needed above</span><span>₹<input id="py_lim" type="number" inputmode="decimal" min="0" step="any" value="${payLimit()}" style="width:90px"></span></div><div class="sub">Requests above this amount — and all salary / staff advances — only you can pay. Set 0 for no limit.</div></div>`:''}
     <div class="chips" style="margin-top:8px"><div class="chip ${pyTab==='open'?'active':''}" data-pt="open">🟡 ${payer?'To pay':'Waiting'} (${pend.length})</div><div class="chip ${pyTab==='done'?'active':''}" data-pt="done">History</div>${payer?`<div class="chip ${pyTab==='acc'?'active':''}" data-pt="acc">📒 Accounts</div>`:''}</div>`;
   if (pyTab==='open') h += pend.length ? pend.sort((a,b)=>(b[1].urgent?1:0)-(a[1].urgent?1:0)||a[1].ts-b[1].ts).map(card).join('') : '<div class="empty">No pending payments ✔</div>';
   else if (pyTab==='done') h += done.length ? done.slice(0,60).map(card).join('') : '<div class="empty">Nothing yet</div>';
@@ -5771,7 +5772,7 @@ function acDetail(r){
     <div class="sub">${esc(r.date)} · ${r.t==='i'?'Income':'Expense'} · ${esc(r.mode||'—')}</div>
     <div class="sub">${r.t==='i'?'From':'Paid to'}: <b>${esc(r.who||'—')}</b></div>${r.wkFrom?`<div class="sub">Sales week: ${esc(r.wkFrom)} → ${esc(r.wkTo||'')}</div>`:''}<div class="sub">Counter: ${esc(acSite(r.siteId))}</div>${r.note?`<div class="sub">📝 ${esc(r.note)}</div>`:''}
     <div class="sub">Entered by ${esc(r.by||'—')}${r.src==='ticket'?' · automatically from a paid payment ticket':''}</div><div id="ac_img" style="margin-top:8px"></div>
-    ${r.src==='ticket'?`<button class="btn sec" id="ac_pt" style="margin-top:8px">Open the payment ticket</button>`:(me.role==='admin'?`<button class="btn danger" id="ac_del" style="margin-top:8px">🗑 Delete this entry</button>`:'')}<button class="btn" id="ac_cl" style="margin-top:6px">Close</button>`);
+    ${r.src==='ticket'?`<button class="btn sec" id="ac_pt" style="margin-top:8px">Open the payment ticket</button>`:(isAdm()?`<button class="btn danger" id="ac_del" style="margin-top:8px">🗑 Delete this entry</button>`:'')}<button class="btn" id="ac_cl" style="margin-top:6px">Close</button>`);
   $('ac_cl').onclick = closeSheet;
   if (r.src==='manual' && r.bill) db.ref(P+'acctimg/'+r.id).once('value').then(x=>{ if (x.val()) $('ac_img').innerHTML = `<img src="${x.val()}" style="max-width:100%;border-radius:8px;border:1px solid var(--line)">`; }).catch(()=>{});
   const pt = $('ac_pt'); if (pt) pt.onclick = ()=>{ closeSheet(); setTimeout(()=>payDetail(pr), 150); };
@@ -6204,7 +6205,7 @@ function chatTitle(cid){
 }
 const chatOther = cid => Object.keys(chatMembers(cid)).find(x=>x!==me.id);
 const chatIsGroup = cid => cid.startsWith('g_');
-const chatCanSee = cid => !!chatMembers(cid)[me.id] || (me.role==='admin' && cid.startsWith('g_'));
+const chatCanSee = cid => !!chatMembers(cid)[me.id] || (isAdm() && cid.startsWith('g_'));
 const chatColor = uid => { let h=0; String(uid).split('').forEach(c=>h=(h*31+c.charCodeAt(0))%360); return `hsl(${h},55%,36%)`; };
 const chatAvatar = (name,cid) => (users[cid]&&users[cid].photo) ? `<img class="chav" style="object-fit:cover" src="${users[cid].photo}" alt="">` : `<div class="chav" style="background:${chatColor(cid||name)}">${esc((name||'?').replace(/^[^\p{L}\p{N}]+/u,'').slice(0,1).toUpperCase()||'#')}</div>`;
 const chatOnline = uid => chatPres[uid] && Date.now()-chatPres[uid] < 100000;
@@ -6250,7 +6251,7 @@ function renderChatList(){
   const q = chatSearch.trim().toLowerCase(), rows = chatRows().filter(c=>!q || chatTitle(c).toLowerCase().includes(q));
   const have = new Set(chatRows().filter(c=>c.startsWith('d_')).map(c=>chatOther(c)));
   const people = chatStaff().filter(([id,u])=>id!==me.id && !have.has(id) && (!q || (u.name||'').toLowerCase().includes(q)));
-  const canMk = me.role==='admin' || isPMrole(me.role);
+  const canMk = isAdm() || isPMrole(me.role);
   el.innerHTML = `<div class="row" style="margin-bottom:8px"><h2 style="margin:0" class="grow">🗨️ Chat</h2>${canMk?'<button class="btn sec" id="chNewG" style="padding:8px 12px">+ Group</button>':''}</div>
     <input id="chSearch" placeholder="Search people or groups" value="${esc(chatSearch)}" style="margin-bottom:10px">
     ${rows.map(cid=>{ const l = chatLast[cid], un = +chatUnread[cid]||0, o = chatOther(cid), g = chatIsGroup(cid);
@@ -6310,7 +6311,7 @@ function chatRenderMsgs(scroll){
   if (scroll && near || scroll && !box.dataset.once){ box.scrollTop = box.scrollHeight; box.dataset.once = '1'; }
 }
 function chatMsgMenu(id){
-  const m = chatMsgs[id]; if (!m) return; const mine = m.f===me.id, canDel = (mine || me.role==='admin') && !m.del;
+  const m = chatMsgs[id]; if (!m) return; const mine = m.f===me.id, canDel = (mine || isAdm()) && !m.del;
   openSheet(`<h3>Message</h3><div class="sub" style="margin-bottom:10px">${esc(m.n||'')} · ${chatDay(m.ts)} ${chatTime(m.ts)}</div>
     ${!m.del?'<button class="btn save" id="cm_rp">↩ Reply</button>':''}${m.t&&!m.del?'<button class="btn sec save" id="cm_cp">Copy text</button>':''}${canDel?'<button class="btn danger save" id="cm_del">🗑 Delete message</button>':''}<button class="btn sec save" onclick="closeSheet()">Close</button>`);
   const rp = $('cm_rp'); if (rp) rp.onclick = ()=>{ closeSheet(); chatReply = { id, n:m.n, t:m.t||(m.img?'📷 Photo':m.au?'🎤 Voice message':m.loc?'📍 Location':'') }; chatShowReply(); $('chText').focus(); };
@@ -6360,7 +6361,7 @@ function chatGroupForm(gid){
 }
 function chatInfo(){
   const cid = chatCur; if (!cid) return; const m = Object.keys(chatMembers(cid)), g = cid.slice(2), custom = chatIsGroup(cid) && !CHAT_VIRT[g] && chatGroups[g];
-  const editable = custom && (me.role==='admin' || chatGroups[g].by===me.id);
+  const editable = custom && (isAdm() || chatGroups[g].by===me.id);
   openSheet(`<h3>${esc(chatTitle(cid))}</h3><div class="sub" style="margin-bottom:8px">${m.length} members</div><div style="max-height:300px;overflow:auto">${m.map(id=>{ const u = chatUser(id); return `<div class="row" style="gap:10px;margin:6px 0">${chatAvatar(u.name||'?',id)}<div class="grow"><b>${esc(u.name||'—')}${id===me.id?' (you)':''}</b><div class="sub" style="margin:0">${esc((ROLES[u.role]||{}).label||'')}</div></div>${chatOnline(id)?'<span class="chon"></span>':''}</div>`; }).join('')}</div>
     ${editable?'<button class="btn save" id="ci_ed">Edit group</button>':''}<button class="btn sec save" onclick="closeSheet()">Close</button>`);
   const ed = $('ci_ed'); if (ed) ed.onclick = ()=>chatGroupForm(g);
