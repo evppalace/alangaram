@@ -1322,7 +1322,7 @@ function can(tab){
 }
 function tabsFor(){
   const t = ROLES[me.role].tabs.filter(x=>can(x));
-  if (me.role!=='admin') Object.keys(NAV).forEach(k=>{ if (!t.includes(k) && accessOv(me.role,k)===true) t.push(k); });
+  if (!isAdm()) Object.keys(NAV).forEach(k=>{ if (!t.includes(k) && accessOv(me.role,k)===true) t.push(k); });
   ['reports','trends'].forEach(k=>{
     if (can(k) && !t.includes(k)){ let i = Math.max(t.indexOf('meals'), t.indexOf('reports'), t.indexOf('issue')); t.splice(i>=0?i+1:t.length, 0, k); }
   });
@@ -2754,7 +2754,7 @@ function mSettings(){
   mDanger();
 }
 function mDanger(){
-  if (me.role!=='admin') return;
+  if (!isAdm()) return;
   $('mBody').insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:14px;border-color:#EBB9B2;background:#FDF3F1"><b>🧹 Clear demo / process data</b>
     <div class="sub" style="margin:4px 0 10px">Admin only. Wipe test work so you can start fresh. Items, recipes, companies, aggregators, basins, logins and settings are kept.</div>
     <button class="btn danger" id="wipeBtn" style="width:100%">Delete all processes…</button></div>`);
@@ -4741,7 +4741,7 @@ document.addEventListener('click', e=>{ const a = e.target.closest && e.target.c
 
 const slug = n => String(n||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 function mAggs(){
-  if (me.role!=='admin'){ $('mBody').innerHTML = '<div class="empty">Only the Admin can manage aggregators and companies.</div>'; return; }
+  if (!isAdm()){ $('mBody').innerHTML = '<div class="empty">Only the Admin can manage aggregators and companies.</div>'; return; }
   const rows = Object.entries(aggs), has = re => Object.values(aggs).some(a=>re.test(a.name||''));
   const orphan = Object.entries(sites).filter(([,x])=>!x.aggId || !aggs[x.aggId]);
   $('mBody').innerHTML = `<div class="sub" style="margin-bottom:10px">An <b>aggregator</b> (e.g. HungerBox, Platos) has its own login and sees only its own <b>companies</b> (e.g. Teleperformance, HDFC). Add as many aggregators and companies as you need.</div>
@@ -5821,8 +5821,8 @@ const AX_FEATURES = [['req','Requirement (cook list)'],['creq','Everyday request
 const AX_ACTIONS = [['x_mpedit','Edit & publish the meal plan',['admin','opsmanager','prodmanager']],['x_issue','Issue stock from the store',['admin','store','prodmanager','opsmanager']],['x_pay','Mark payment tickets as paid',['admin','prodmanager','opsmanager','purchase']]];
 function axBase(role,key){ const a = AX_ACTIONS.find(x=>x[0]===key); if (a) return a[2].includes(role); if (key==='reports'||key==='trends') return false; return (ROLES[role].tabs||[]).includes(key); }
 function renderAccess(){
-  const el = $('p-access'); if (!el || !me || me.role!=='admin') return;
-  const roles = Object.keys(ROLES).filter(r=>r!=='admin' && ROLES[r] && !/^agg/.test(r) && r!=='client' && (ROLES[r].tabs||[]).length);
+  const el = $('p-access'); if (!el || !me || !isAdm()) return;
+  const roles = Object.keys(ROLES).filter(r=>r!=='admin' && r!=='opsmanager' && ROLES[r] && !/^agg/.test(r) && r!=='client' && (ROLES[r].tabs||[]).length);
   if (!axRole || !roles.includes(axRole)) axRole = roles[0];
   const ov = (settings.access||{})[axRole] || {}, n = Object.keys(ov).length;
   const row = (k,label,def) => { const o = typeof ov[k]==='boolean' ? ov[k] : null, on = o!==null ? o : def; return `<div class="row" style="margin-top:8px;align-items:center"><div class="grow"><b>${esc(label)}</b>${o===null?`<div class="sub" style="margin:0">${def?'On':'Off'} by default</div>`:`<div class="sub" style="margin:0;color:#8a5a00">Changed by you (default ${def?'on':'off'})</div>`}</div><label class="axsw"><input type="checkbox" data-axk="${k}" ${on?'checked':''}><span></span></label></div>`; };
