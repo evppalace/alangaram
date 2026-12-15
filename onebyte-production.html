@@ -1422,7 +1422,7 @@ function listenNow(){
   db.ref(P+'roster').limitToLast(8).on('value', x=>{ rosterData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'duty').limitToLast(10).on('value', x=>{ dutyData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'pay').limitToLast(600).on('value', x=>{ payData = x.val()||{}; renderAll(); }, ()=>{});
-  if (can('acct')) db.ref(P+'acct').limitToLast(2500).on('value', x=>{ acctData = x.val()||{}; renderAll(); }, ()=>{});
+  ensureAcct();
   db.ref(P+'creq').limitToLast(5).on('value', x=>{ creqData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cstockDay').limitToLast(5).on('value', x=>{ cdayData = x.val()||{}; renderAll(); }, ()=>{});
   db.ref(P+'cstock').on('value', x=>{ cstockData = x.val()||{}; renderAll(); }, ()=>{});
@@ -1461,7 +1461,11 @@ function cookAutoStart(){
         stampT(sid,'cookStart',{ ts:t0, auto:true }).catch(()=>cookAutoDone.delete(key)); }); });
   }catch(e){}
 }
+let acctOn = false;
+function ensureAcct(){ if (acctOn || !me || !can('acct')) return; acctOn = true; db.ref(P+'acct').limitToLast(2500).on('value', x=>{ acctData = x.val()||{}; renderAll(); }, ()=>{ acctOn = false; }); }
+function syncNav(){ try{ if (me && $('nav') && $('nav').style.display!=='none' && tabsFor().join(',')!==navKey){ const a = document.querySelector('.page.active'); buildNav(a && a.id.slice(2)); } }catch(e){} }
 function renderAll(){
+  syncNav(); ensureAcct();
   try{ const w = $('who'); if (w && me && me.id!=='setup'){ const a = w.querySelector('.avt'), ph = (users[me.id]||{}).photo||''; if (!a || (a.tagName==='IMG') !== !!ph || (ph && a.getAttribute('src')!==ph)) buildNav(); } }catch(e){}
   if (!me) return;
   cookAutoStart();
