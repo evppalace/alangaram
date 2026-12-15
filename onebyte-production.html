@@ -2988,7 +2988,7 @@ function openSheet(html){ $('sheet').innerHTML = '<div class="grab"></div>'+html
 function closeSheet(){ $('sheet').classList.remove('show'); $('sheetbg').classList.remove('show'); }
 $('sheetbg').onclick = closeSheet;
 function moreSheet(tabs){
-  openSheet('<h3>More</h3><div class="sgrid">'+tabs.map(t=>`<button data-go="${t}"><span class="i">${NAV[t][0]}</span>${NAV[t][1]}</button>`).join('')+'</div>');
+  openSheet('<h3>More</h3><div class="sgrid">'+tabs.map(t=>`<button data-go="${t}"><span class="i">${NAV[t][0]}</span>${NAV[t][1]}</button>`).join('')+'</div><div class="sub" style="margin-top:10px;text-align:center;opacity:.7">'+esc(ROLES[me.role].label)+' · build '+APP_BUILD+' · switches: '+(settings&&settings.access&&settings.access[me.role]?Object.keys(settings.access[me.role]).filter(k=>settings.access[me.role][k]===true).join(', ')||'none on':'none saved')+'</div>');
   $('sheet').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{ closeSheet(); go(b.dataset.go); });
 }
 
@@ -5827,10 +5827,12 @@ function renderAccess(){
     <div class="card" style="margin-top:10px"><b>${esc(ROLES[axRole].label)}</b><div class="sub">${esc(ROLES[axRole].desc||'')}</div>
       <div class="sub" style="margin-top:6px;font-weight:700">Screens</div>${AX_FEATURES.map(([k,l])=>row(k,l,axBase(axRole,k))).join('')}
       <div class="sub" style="margin-top:14px;font-weight:700">Actions</div>${AX_ACTIONS.map(([k,l])=>row(k,l,axBase(axRole,k))).join('')}
+      <button class="btn sec" id="ax_check" style="margin-top:14px">🔎 Check what is saved on the server</button>
       ${n?`<button class="btn sec" id="ax_reset" style="margin-top:14px">↺ Back to default for ${esc(ROLES[axRole].label)} (${n} change${n>1?'s':''})</button>`:''}</div>
     <div class="sub" style="margin-top:8px">Switching a screen on only shows it — the database still decides what that position may read or change, so a screen can look empty if the position has no data access.</div>`;
   el.querySelectorAll('[data-axr]').forEach(c=>c.onclick=()=>{ axRole = c.dataset.axr; renderAccess(); });
   el.querySelectorAll('[data-axk]').forEach(c=>c.onchange=()=>{ const k = c.dataset.axk, v = c.checked, def = axBase(axRole,k); const ref = db.ref(P+'settings/access/'+axRole+'/'+k); (v===def ? ref.remove() : ref.set(v)).then(()=>toast(ROLES[axRole].label+': '+(AX_FEATURES.concat(AX_ACTIONS).find(x=>x[0]===k)||[,k])[1]+' '+(v?'ON':'OFF'))).catch(()=>{ toast('Could not save'); renderAccess(); }); });
+  const ck = $('ax_check'); if (ck) ck.onclick = ()=>db.ref(P+'settings/access').once('value').then(x=>{ const v = x.val()||{}; alert(Object.keys(v).length ? Object.entries(v).map(([r,o])=>(ROLES[r]?ROLES[r].label:r)+':\n  ON: '+(Object.keys(o).filter(k=>o[k]===true).join(', ')||'-')+'\n  OFF: '+(Object.keys(o).filter(k=>o[k]===false).join(', ')||'-')).join('\n\n') : 'Nothing is saved yet — no switch has been changed from the default.'); }).catch(e=>alert('Could not read: '+e.message));
   const rs = $('ax_reset'); if (rs) rs.onclick = ()=>{ if (confirm('Reset all switches for '+ROLES[axRole].label+' to the default?')) db.ref(P+'settings/access/'+axRole).remove().then(()=>toast('Reset')); };
 }
 
